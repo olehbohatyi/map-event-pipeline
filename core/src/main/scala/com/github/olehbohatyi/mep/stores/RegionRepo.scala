@@ -4,8 +4,9 @@ import zio.*
 
 import javax.sql.DataSource
 
+import com.augustnagro.magnum.{ sql, DbCodec }
+import com.augustnagro.magnum.magzio.TransactorZIO
 import com.github.olehbohatyi.mep.domain.{ GeoPoint, Region }
-import io.getquill.*
 
 trait RegionRepo:
   // The region whose polygon contains the point; None for points outside every known region (e.g. at sea)
@@ -14,26 +15,22 @@ trait RegionRepo:
 object RegionRepo:
 
   val live: URLayer[DataSource, RegionRepo] =
-    ZLayer.fromFunction(RegionRepoLive(_))
+    Sql.transactor >>> ZLayer.fromFunction(RegionRepoLive(_))
 
-  final private class RegionRepoLive(ds: DataSource) extends RegionRepo:
+  // Read by position: the SELECT below lists Region's fields in order
+  private given DbCodec[Region] = DbCodec.derived
 
-    import QuillContext.*
+  final private class RegionRepoLive(xa: TransactorZIO) extends RegionRepo:
 
-    // geom is not mapped: polygons stay in the database and are only used by the spatial predicate below
-    inline private def regions = quote(querySchema[Region]("regions"))
-
-    private val env = ZEnvironment(ds)
-
+    // geom is not selected: polygons stay in the database and are only used by the spatial predicate
     def findContaining(point: GeoPoint): Task[Option[Region]] =
-      val lat = point.lat
-      val lon = point.lon
-      run(
-        regions
-          .filter(_ => sql"ST_Covers(geom, ST_SetSRID(ST_MakePoint(${lift(lon)}, ${lift(lat)}), 4326))".asCondition)
-          // A point exactly on a shared border is covered by both neighbours; pick one deterministically
-          .sortBy(_.code)
-          .take(1)
+      xa.connect(
+        sql"""SELECT code, name, country FROM regions
+              WHERE ST_Covers(geom, ST_SetSRID(ST_MakePoint(${point.lon}, ${point.lat}), 4326))
+              ORDER BY code
+              LIMIT 1"""
+          // A point exactly on a shared border is covered by both neighbours; ORDER BY picks one deterministically
+          .query[Region]
+          .run()
+          .headOption
       )
-        .map(_.headOption)
-        .provideEnvironment(env)

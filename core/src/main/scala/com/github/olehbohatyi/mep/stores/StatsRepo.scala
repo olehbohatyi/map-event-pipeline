@@ -7,17 +7,22 @@ import zio.schema.{ derived, Schema }
 import java.time.Instant
 import javax.sql.DataSource
 
+import com.augustnagro.magnum.{ sql, DbCodec, PostgresDbType, SqlName, SqlNameMapper, Table, TableInfo }
+import com.augustnagro.magnum.magzio.TransactorZIO
 import com.github.olehbohatyi.mep.domain.EventType
-import io.getquill.*
+import Sql.given
 
 // Row of map_event_stats, written by the stat job
+@Table(PostgresDbType, SqlNameMapper.CamelToSnakeCase)
+@SqlName("map_event_stats")
 final case class MapEventStat(
     region: String,
     eventType: EventType,
     count: Long,
     updatedAt: Instant,
   ) derives JsonCodec,
-      Schema
+      Schema,
+      DbCodec
 
 trait StatsRepo:
   def findAll: Task[List[MapEventStat]]
@@ -26,18 +31,21 @@ trait StatsRepo:
 object StatsRepo:
 
   val live: URLayer[DataSource, StatsRepo] =
-    ZLayer.fromFunction(StatsRepoLive(_))
+    Sql.transactor >>> ZLayer.fromFunction(StatsRepoLive(_))
 
-  final private class StatsRepoLive(ds: DataSource) extends StatsRepo:
+  final private class StatsRepoLive(xa: TransactorZIO) extends StatsRepo:
 
-    import QuillContext.{ *, given }
-
-    inline private def stats = quote(querySchema[MapEventStat]("map_event_stats"))
-
-    private val env = ZEnvironment(ds)
+    private val s = TableInfo[MapEventStat, MapEventStat, Nothing]
 
     def findAll: Task[List[MapEventStat]] =
-      run(stats.sortBy(s => (s.region, s.eventType))).provideEnvironment(env)
+      xa.connect(
+        sql"SELECT ${s.all} FROM $s ORDER BY ${s.region}, ${s.eventType}".query[MapEventStat].run().toList
+      )
 
     def findByRegion(region: String): Task[List[MapEventStat]] =
-      run(stats.filter(_.region == lift(region)).sortBy(_.eventType)).provideEnvironment(env)
+      xa.connect(
+        sql"SELECT ${s.all} FROM $s WHERE ${s.region} = $region ORDER BY ${s.eventType}"
+          .query[MapEventStat]
+          .run()
+          .toList
+      )

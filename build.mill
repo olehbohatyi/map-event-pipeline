@@ -18,12 +18,11 @@ object V {
   val zioOtel    = "3.1.21"
   val otel       = "1.68.0"
   val zioLogging = "2.5.5"
-  val quill      = "4.8.6"
+  val magnum     = "2.0.0"
   val postgres   = "42.7.15"
   val hikari     = "7.1.0"
   val flyway     = "13.13.0"
   val logback    = "1.6.8"
-  val chimney    = "2.1.2"
   val spark      = "4.3.0"
   val testcont   = "2.0.5"
   val gatling    = "3.16.1"
@@ -63,14 +62,14 @@ object core extends MepModule {
     mvn"dev.zio::zio-json:${V.zioJson}",
     mvn"dev.zio::zio-schema:${V.zioSchema}",
     mvn"dev.zio::zio-schema-derivation:${V.zioSchema}",
-    // Quill pulls zio-json 0.7 for JSON columns (unused here); it clashes with zio-json 1.x
-    mvn"io.getquill::quill-jdbc-zio:${V.quill}".exclude("dev.zio" -> "zio-json_3"),
+    // SQL with type-checked parameters, rows read by derived codecs; magnumzio runs it on ZIO's blocking pool
+    mvn"com.augustnagro::magnum:${V.magnum}",
+    mvn"com.augustnagro::magnumzio:${V.magnum}",
     mvn"org.postgresql:postgresql:${V.postgres}",
     mvn"com.zaxxer:HikariCP:${V.hikari}",
     mvn"org.flywaydb:flyway-core:${V.flyway}",
     mvn"org.flywaydb:flyway-database-postgresql:${V.flyway}",
     mvn"ch.qos.logback:logback-classic:${V.logback}",
-    mvn"io.scalaland::chimney:${V.chimney}",
     // Traces, metrics and logs over OTLP: the SDK is configured from the standard OTEL_* environment variables
     mvn"dev.zio::zio-opentelemetry:${V.zioOtel}",
     mvn"io.opentelemetry:opentelemetry-sdk:${V.otel}",

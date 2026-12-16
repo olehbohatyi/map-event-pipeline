@@ -7,10 +7,14 @@ import zio.schema.{ derived, Schema }
 import java.time.Instant
 import javax.sql.DataSource
 
+import com.augustnagro.magnum.{ sql, DbCodec, PostgresDbType, SqlName, SqlNameMapper, Table, TableInfo }
+import com.augustnagro.magnum.magzio.TransactorZIO
 import com.github.olehbohatyi.mep.domain.EventType
-import io.getquill.*
+import Sql.given
 
 // Row of map_event_trends, written by the stat module's streaming job (TrendsApp)
+@Table(PostgresDbType, SqlNameMapper.CamelToSnakeCase)
+@SqlName("map_event_trends")
 final case class MapEventTrend(
     windowStart: Instant,
     region: String,
@@ -18,7 +22,8 @@ final case class MapEventTrend(
     count: Long,
     updatedAt: Instant,
   ) derives JsonCodec,
-      Schema
+      Schema,
+      DbCodec
 
 trait TrendsRepo:
   // Hourly counts whose window starts at or after `since`, oldest first, optionally for one region
@@ -27,20 +32,18 @@ trait TrendsRepo:
 object TrendsRepo:
 
   val live: URLayer[DataSource, TrendsRepo] =
-    ZLayer.fromFunction(TrendsRepoLive(_))
+    Sql.transactor >>> ZLayer.fromFunction(TrendsRepoLive(_))
 
-  final private class TrendsRepoLive(ds: DataSource) extends TrendsRepo:
+  final private class TrendsRepoLive(xa: TransactorZIO) extends TrendsRepo:
 
-    import QuillContext.{ *, given }
-
-    inline private def trends = quote(querySchema[MapEventTrend]("map_event_trends"))
-
-    private val env = ZEnvironment(ds)
+    private val t = TableInfo[MapEventTrend, MapEventTrend, Nothing]
 
     def findSince(since: Instant, region: Option[String]): Task[List[MapEventTrend]] =
-      val recent = quote(trends.filter(_ => sql"window_start >= ${lift(since)}".asCondition))
-      region
-        .fold(run(recent.sortBy(t => (t.windowStart, t.region, t.eventType))))(r =>
-          run(recent.filter(_.region == lift(r)).sortBy(t => (t.windowStart, t.eventType)))
-        )
-        .provideEnvironment(env)
+      val query = region match
+        case None    =>
+          sql"""SELECT ${t.all} FROM $t WHERE ${t.windowStart} >= $since
+                ORDER BY ${t.windowStart}, ${t.region}, ${t.eventType}"""
+        case Some(r) =>
+          sql"""SELECT ${t.all} FROM $t WHERE ${t.windowStart} >= $since AND ${t.region} = $r
+                ORDER BY ${t.windowStart}, ${t.eventType}"""
+      xa.connect(query.query[MapEventTrend].run().toList)
