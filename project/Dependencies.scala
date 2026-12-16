@@ -14,12 +14,11 @@ object Versions {
   val zioOtel    = "3.1.21"
   val otel       = "1.68.0"
   val zioLogging = "2.5.5"
-  val quill      = "4.8.6"
+  val magnum     = "2.0.0"
   val postgres   = "42.7.15"
   val hikari     = "7.1.0"
   val flyway     = "13.13.0"
   val logback    = "1.6.8"
-  val chimney    = "2.1.2"
   val spark      = "4.3.0"
   val testcont   = "2.0.5"
   val gatling    = "3.16.1"
@@ -50,14 +49,16 @@ object Dependencies {
   val zioSchema           = "dev.zio" %% "zio-schema"            % Versions.zioSchema
   val zioSchemaDerivation = "dev.zio" %% "zio-schema-derivation" % Versions.zioSchema
 
-  // Quill pulls zio-json 0.7 for JSON columns (unused here); it clashes with zio-json 1.x
-  val quill    = "io.getquill"     %% "quill-jdbc-zio"             % Versions.quill exclude ("dev.zio", "zio-json_3")
+  // SQL with type-checked parameters, rows read by derived codecs; magnumzio runs it on ZIO's blocking pool
+  val magnum   = Seq(
+    "com.augustnagro" %% "magnum"    % Versions.magnum,
+    "com.augustnagro" %% "magnumzio" % Versions.magnum,
+  )
   val postgres = "org.postgresql"   % "postgresql"                 % Versions.postgres
   val hikari   = "com.zaxxer"       % "HikariCP"                   % Versions.hikari
   val flyway   = "org.flywaydb"     % "flyway-core"                % Versions.flyway
   val flywayPg = "org.flywaydb"     % "flyway-database-postgresql" % Versions.flyway
   val logback  = "ch.qos.logback"   % "logback-classic"            % Versions.logback
-  val chimney  = "io.scalaland"    %% "chimney"                    % Versions.chimney
   val sparkSql = "org.apache.spark" % "spark-sql_2.13"             % Versions.spark
 
   // The Kafka source is not in the apache/spark image, so it goes into stat.jar — without what the image already
@@ -102,20 +103,18 @@ object Dependencies {
   )
 
   val coreDeps: Seq[ModuleID] =
-    zio ++ zioConfig ++ zioLogging ++
+    zio ++ zioConfig ++ zioLogging ++ magnum ++
       Seq(
         zioKafka,
         zioRedis,
         zioJson,
         zioSchema,
         zioSchemaDerivation,
-        quill,
         postgres,
         hikari,
         flyway,
         flywayPg,
         logback,
-        chimney,
         otelTesting,
       ) ++
       telemetry ++

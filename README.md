@@ -17,9 +17,9 @@ processor go to Grafana over OpenTelemetry; one trace follows an event from the 
 
 | | |
 |---|---|
-| **Stack** | Scala 3, ZIO 2, zio-http, zio-kafka, Quill, Kafka / Redpanda, PostgreSQL + PostGIS, Redis, Spark 4, OpenTelemetry (Tempo, Prometheus, Loki, Grafana), Gatling, Docker, Helm |
+| **Stack** | Scala 3, ZIO 2, zio-http, zio-kafka, Magnum, Kafka / Redpanda, PostgreSQL + PostGIS, Redis, Spark 4, OpenTelemetry (Tempo, Prometheus, Loki, Grafana), Gatling, Docker, Helm |
 | **Performance** | CI baseline load test: 4,730 requests, 0 failed; `POST /api/v1/events` p95 18 ms; event posted → stored in Postgres p95 294 ms ([load testing](#load-testing-gatling)) |
-| **Tests** | 159 tests, 34 of them against real Postgres, Redis and Kafka (Testcontainers), including frozen ones; a golden OpenAPI file; CI builds with sbt and mill, builds the images and installs the Helm chart on kind |
+| **Tests** | 160 tests, 35 of them against real Postgres, Redis and Kafka (Testcontainers), including frozen ones; a golden OpenAPI file; CI builds with sbt and mill, builds the images and installs the Helm chart on kind |
 | **Process** | 26 pull requests, each green in CI before merge; every phase began with a spike whose findings are in [docs/decisions.md](docs/decisions.md) |
 
 ## Highlights
@@ -31,7 +31,7 @@ processor go to Grafana over OpenTelemetry; one trace follows an event from the 
 - **Event lifecycle**: events are resolved by clients or expire per type; the change travels through Kafka like
   every other write, and closing is conditional, so replays and concurrent sweeps close an event once
   ([event lifecycle](#event-lifecycle)).
-- **PostGIS**: oblast polygons and great-circle queries behind Quill ([regions](#regions-and-geo-queries)).
+- **PostGIS**: oblast polygons and great-circle queries in plain SQL through Magnum ([regions](#regions-and-geo-queries)).
 - **Spark 4**: a batch job and a Structured Streaming job on Kafka with watermarks, de-duplication and idempotent
   upserts ([hourly trends](#hourly-trends-spark-structured-streaming)).
 - **Live map**: server-sent events from Kafka to a Leaflet page ([live map](#live-map)).
@@ -80,7 +80,7 @@ processor go to Grafana over OpenTelemetry; one trace follows an event from the 
 
 | Module | Role |
 |--------|------|
-| `core` | Domain model and JSON codecs, typed config, Postgres/PostGIS stores (Quill, Flyway, Chimney), Kafka producer, Redis caches, region resolution |
+| `core` | Domain model and JSON codecs, typed config, Postgres/PostGIS stores (Magnum, Flyway), Kafka producer, Redis caches, region resolution |
 | `gate` | HTTP API (zio-http): ingest events with optional idempotency, resolve them, query nearby/recent events and region stats, stream finished and closed events to the live map (SSE) |
 | `pipe` | Kafka consumer (zio-kafka): dedup → enrich with the oblast → escalate severity → persist → publish to typed topics; closes resolved events and expires old ones |
 | `stat` | Spark jobs: a batch job counts stored events (open or closed) per region and type into `map_event_stats`; a Structured Streaming job (`TrendsApp`) keeps hourly counts per region and type in `map_event_trends` from `map.events.enriched` |
@@ -194,8 +194,7 @@ coordinates, e.g. `Kyiv City`, `Lviv Oblast`, `Autonomous Republic of Crimea`.
 | ZIO / zio-streams / zio-test | 2.1.27 |
 | zio-http · zio-kafka · zio-redis | 3.12.0 · 4.2.0 · 1.3.3 |
 | zio-json · zio-schema · zio-config · zio-logging | 1.1.3 · 1.9.2 · 4.1.3 · 2.5.5 |
-| Quill (JDBC/ZIO) · Flyway · HikariCP | 4.8.6 · 13.13.0 · 7.1.0 |
-| Chimney | 2.1.2 |
+| Magnum (JDBC/ZIO) · Flyway · HikariCP | 2.0.0 · 13.13.0 · 7.1.0 |
 | zio-opentelemetry · OpenTelemetry SDK | 3.1.21 · 1.68.0 |
 | grafana/otel-lgtm (collector, Tempo, Prometheus, Loki, Grafana) | 0.38.1, pinned by digest |
 | Spark | 4.3.0 |
@@ -562,7 +561,7 @@ How the work is organised:
 │   └── scala/…/mep/
 │       ├── domain/           MapEvent, GeoPoint, enums
 │       ├── config/           AppConfig and per-component configs
-│       ├── stores/           Quill context, EventRepo, StatsRepo, Migrations, DataSource
+│       ├── stores/           Sql (codecs, transactor), EventRepo, RegionRepo, StatsRepo, TrendsRepo, Migrations, DataSource
 │       ├── broker/           ProducerService, EventCodec
 │       ├── caches/           Redis, IdempotencyCache, GeoCache
 │       ├── geo/              RegionResolver

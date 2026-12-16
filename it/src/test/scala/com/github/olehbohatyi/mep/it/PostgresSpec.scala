@@ -21,6 +21,37 @@ object PostgresSpec extends ZIOSpecDefault:
     )
 
   def spec = (suite("Postgres stores")(
+    test("findExpired reaches the open-events index with a prepared statement's generic plan") {
+      // First in the suite: no other session has used the index yet, so every scan counted comes from this pool.
+      // A pool of its own: a server-side prepared statement from the first call, generic plans, sequential scans off.
+      // The partial index (V6) only serves a query whose statuses the planner can see when it plans
+      val settings = "-c plan_cache_mode=force_generic_plan -c enable_seqscan=off"
+      val scans    =
+        ZIO.serviceWithZIO[DataSource](ds =>
+          ZIO.attemptBlocking(scala.util.Using.resource(ds.getConnection) { c =>
+            val rs = c
+              .createStatement()
+              .executeQuery(
+                "SELECT idx_scan FROM pg_stat_user_indexes WHERE indexrelname = 'idx_map_events_open'"
+              )
+            rs.next()
+            rs.getLong(1)
+          })
+        )
+      for
+        cfg    <- ZIO.service[com.github.olehbohatyi.mep.config.PostgresConfig]
+        url     = cfg.url + (if cfg.url.contains("?") then "&" else "?") +
+                    "prepareThreshold=-1&options=" + java.net.URLEncoder.encode(settings, "UTF-8")
+        before <- scans
+        // Closing the pool ends its sessions, which reports their index use to the statistics
+        _      <- ZIO.scoped(
+                    (ZLayer.succeed(cfg.copy(url = url)) >>> DataSourceLayer.live >>> EventRepo.live)
+                      .build
+                      .flatMap(_.get.findExpired(EventType.Sign, java.time.Instant.now, 10))
+                  )
+        after  <- scans.delay(200.millis).repeatUntil(_ > before).timeout(10.seconds)
+      yield assertTrue(after.exists(_ > before))
+    },
     test("insert is idempotent by event id") {
       val event = Samples.event(status = EventStatus.Enriched, region = Some("zone_50_30"))
       for
