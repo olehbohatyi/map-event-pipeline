@@ -12,7 +12,7 @@ object Versions {
   val zioJson    = "1.1.3"
   val zioSchema  = "1.9.2"
   val zioOtel    = "3.1.21"
-  val otel       = "1.68.0"
+  val otel       = "1.69.1"
   val zioLogging = "2.5.5"
   val magnum     = "2.0.0"
   val postgres   = "42.7.15"
