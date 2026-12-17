@@ -21,7 +21,7 @@ object Versions {
   val logback    = "1.6.10"
   val spark      = "4.3.0"
   val testcont   = "2.0.5"
-  val gatling    = "3.16.1"
+  val gatling    = "3.17.0"
 }
 
 object Dependencies {
