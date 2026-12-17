@@ -21,7 +21,7 @@ object V {
   val magnum     = "2.0.0"
   val postgres   = "42.7.15"
   val hikari     = "7.1.0"
-  val flyway     = "13.13.0"
+  val flyway     = "13.15.0"
   val logback    = "1.6.10"
   val spark      = "4.3.0"
   val testcont   = "2.0.5"
