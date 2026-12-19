@@ -124,7 +124,7 @@ object Dependencies {
   val pipeDeps: Seq[ModuleID] = zioTest
   val itDeps: Seq[ModuleID]   = zioTest ++ testcontainers
   // Gatling is built on the Scala 2.13 library; its Java DSL is used from Scala 3
-  val loadDeps: Seq[ModuleID] = Seq("io.gatling.highcharts" % "gatling-charts-highcharts" % Versions.gatling)
+  val loadDeps: Seq[ModuleID] = Seq("io.gatling.highcharts" % "gatling-charts-highcharts" % Versions.gatling) ++ zioTest
 
   // Spark ships its own Scala 2.13 stdlib and runtime; only the JDBC driver goes into the assembly
   val statDeps: Seq[ModuleID] = Seq(sparkSql % Provided, sparkKafka, postgres, otelTesting) ++ statTelemetry ++ zioTest
