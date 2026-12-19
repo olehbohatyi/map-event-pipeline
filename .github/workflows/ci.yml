@@ -61,7 +61,7 @@ jobs:
           distribution: temurin
           java-version: 27
       - name: Compile and unit tests
-        run: ./mill --no-server __.compile + core.test + gate.test + pipe.test + stat.test
+        run: ./mill --no-server __.compile + core.test + gate.test + pipe.test + stat.test + load.test
 
   # The build's resolved dependencies go to GitHub's dependency graph (Dependabot alerts read it). sbt has no manifest
   # GitHub can parse, so the graph comes from sbt itself. A job of its own: sbt 2 hands commands to a running server,

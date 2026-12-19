@@ -4,7 +4,8 @@ import java.net.URI
 import java.net.URLEncoder
 import java.net.http.{ HttpClient, HttpRequest, HttpResponse }
 import java.nio.charset.StandardCharsets.UTF_8
-import java.time.Duration
+import java.nio.file.Files
+import java.time.{ Duration, Instant }
 
 /** The end-to-end limit that Gatling cannot check: open-source Gatling reads a group's active time, not its duration
   * (LoadSimulation). The pipe records every event's time from the gate accepting it to its row in Postgres
@@ -27,10 +28,13 @@ object StoredLatencyCheck:
     val profile    = LoadProfile.fromEnv(sys.env)
     val prometheus = sys.env.getOrElse("PROMETHEUS_URL", "http://localhost:9090")
     val limitMs    = profile.endToEndP95Ms
-    // The whole run, the probe's last minute of polling and the export delay
-    val window     = profile.rampUp.plus(profile.duration).plusMinutes(1).plus(ExportDelay).toSeconds
+    val startFile  = LoadTest.runStartFile(sys.env)
+    if !Files.exists(startFile) then fail(s"$startFile is missing: run LoadTest first")
 
     Thread.sleep(ExportDelay.toMillis)
+    val window = windowSeconds(Instant.parse(Files.readString(startFile).trim), Instant.now, profile) match
+      case Right(seconds) => seconds
+      case Left(message)  => fail(message)
     val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
     val within = query(client, prometheus, s"""sum(increase(${Metric}_bucket{le=~"$limitMs(\\\\.0)?"}[${window}s]))""")
     val total  = query(client, prometheus, s"sum(increase(${Metric}_count[${window}s]))")
@@ -39,9 +43,24 @@ object StoredLatencyCheck:
 
     verdict(within, total, limitMs, p95) match
       case Right(message) => println(message)
-      case Left(message)  =>
-        System.err.println(message)
-        sys.exit(1)
+      case Left(message)  => fail(message)
+
+  private def fail(message: String): Nothing =
+    System.err.println(message)
+    sys.exit(1)
+
+  /** From the run's start (written by LoadTest) to now, so the share counts this run's events and no others. A start
+    * older than the run could have taken is a leftover from an earlier run.
+    */
+  def windowSeconds(start: Instant, now: Instant, profile: LoadProfile): Either[String, Long] =
+    val elapsed = Duration.between(start, now)
+    val longest = profile.rampUp.plus(profile.duration).plusMinutes(10)
+    if elapsed.isNegative then Left(s"The run started at $start, after now ($now)")
+    else if elapsed.compareTo(longest) > 0 then
+      Left(
+        s"The run start $start is ${elapsed.toMinutes} min old, longer than a ${profile.name} run: run LoadTest again"
+      )
+    else Right(elapsed.toSeconds + 1)
 
   /** Why the run passes or fails. `within` is empty when the histogram has no bucket at the limit. */
   def verdict(within: Option[Double], total: Option[Double], limitMs: Int, p95: Option[Double])

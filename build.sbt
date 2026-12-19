@@ -112,7 +112,7 @@ lazy val it = (project in file("it"))
   )
 
 // Gatling load test against a running stack: `sbt -batch --server load/run` (LOAD_PROFILE, GATE_URL). Not part of the
-// aggregate; `check` only compiles it.
+// aggregate; `check` compiles it and runs its unit tests.
 lazy val load = (project in file("load"))
   .settings(
     name                    := "load",
@@ -136,6 +136,6 @@ lazy val root = (project in file("."))
 addCommandAlias("fmt", "scalafmtSbt; scalafmtAll; it/scalafmtAll; load/scalafmtAll")
 addCommandAlias(
   "check",
-  "scalafmtSbtCheck; scalafmtCheckAll; it/scalafmtCheckAll; load/scalafmtCheckAll; Test/compile; it/Test/compile; load/compile; testFull",
+  "scalafmtSbtCheck; scalafmtCheckAll; it/scalafmtCheckAll; load/scalafmtCheckAll; Test/compile; it/Test/compile; load/Test/compile; testFull; load/testFull",
 )
 addCommandAlias("itTest", "it/testFull")

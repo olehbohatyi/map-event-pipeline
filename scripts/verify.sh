@@ -40,7 +40,7 @@ if ! $quick; then
   else
     results+=("skip  integration tests (Docker is not running)")
   fi
-  step "mill" ./mill --no-server --ticker false __.compile + core.test + gate.test + pipe.test + stat.test
+  step "mill" ./mill --no-server --ticker false __.compile + core.test + gate.test + pipe.test + stat.test + load.test
 fi
 
 echo

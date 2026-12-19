@@ -19,7 +19,7 @@ processor go to Grafana over OpenTelemetry; one trace follows an event from the 
 |---|---|
 | **Stack** | Scala 3, ZIO 2, zio-http, zio-kafka, Magnum, Kafka / Redpanda, PostgreSQL + PostGIS, Redis, Spark 4, OpenTelemetry (Tempo, Prometheus, Loki, Grafana), Gatling, Docker, Helm |
 | **Performance** | CI baseline load test: 4,730 requests, 0 failed; `POST /api/v1/events` p95 18 ms; event posted → stored in Postgres p95 294 ms ([load testing](#load-testing-gatling)) |
-| **Tests** | 162 tests, 35 of them against real Postgres, Redis and Kafka (Testcontainers), including frozen ones; a golden OpenAPI file; CI builds with sbt and mill, builds the images and installs the Helm chart on kind |
+| **Tests** | 167 tests, 35 of them against real Postgres, Redis and Kafka (Testcontainers), including frozen ones; a golden OpenAPI file; CI builds with sbt and mill, builds the images and installs the Helm chart on kind |
 | **Process** | 26 pull requests, each green in CI before merge; every phase began with a spike whose findings are in [docs/decisions.md](docs/decisions.md) |
 
 ## Highlights
@@ -328,7 +328,8 @@ exceeded (Gatling SLOs). Open-source Gatling cannot check a group's duration, on
 requests, the polling pauses left out), so its end-to-end SLO is weaker than the report's figure. The end-to-end limit
 proper is `StoredLatencyCheck`'s: the pipe records every event's time from the gate accepting it to its row in Postgres
 (`mep_event_ingest_to_stored_ms`, also on the Grafana dashboard), and the check asks Prometheus which share of the events
-stored during the run made it within the profile's limit, failing below 95 %. The limits are bucket bounds of that
+stored since the run started (`LoadTest` writes that time to `target/gatling/run-start`) made it within the profile's
+limit, failing below 95 %. The limits are bucket bounds of that
 histogram, so the share is exact, not an interpolated percentile. It counts every event, not only the probe's. The
 **Load test** workflow runs a profile on demand in CI and keeps the report. All of its traffic comes from one API key,
 so run the stack with `GATE_RATE_LIMIT_REQUESTS=0` for the baseline and stress profiles (the workflow does).

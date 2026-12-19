@@ -167,4 +167,5 @@ object load extends MepModule {
   def mainClass = Some("com.github.olehbohatyi.mep.load.LoadTest")
   // Gatling needs java.lang opened on JDK 17+ (its own build plugins add the same flag)
   def forkArgs  = super.forkArgs() ++ Seq("--add-opens=java.base/java.lang=ALL-UNNAMED")
+  object test extends MepTests
 }
