@@ -43,6 +43,8 @@ object EventHandler:
             enriched  <- tracing.span("enrich")(enrichment.enrich(event))
             escalated <- tracing.span("escalate")(escalation.escalate(enriched))
             inserted  <- tracing.span("store")(repo.insert(escalated))
+            // Only the first time it is stored: a redelivery's later insert is not the event's latency
+            _         <- PipeMetrics.stored(event.createdAt).when(inserted)
             // Stored before and closed since (a redelivery, or a dedup key that expired): publishing it as enriched
             // would put a closed event back on the live map
             closed    <- if inserted then ZIO.succeed(false) else repo.findById(event.id).map(_.exists(_.status.isClosed))

@@ -36,7 +36,8 @@ services:
 
   # OpenTelemetry collector + Tempo (traces), Prometheus (metrics), Loki (logs) and Grafana in one container.
   # Grafana: http://localhost:${GRAFANA_PORT:-3000} (anonymous admin), with the Map Event Pipeline dashboard.
-  # OTLP is published too, so apps started from sbt can export to it. Pinned by digest, like postgis.
+  # OTLP is published too, so apps started from sbt can export to it, and Prometheus, which the load test's
+  # StoredLatencyCheck queries. Pinned by digest, like postgis.
   lgtm:
     image: grafana/otel-lgtm:0.38.1@sha256:0df9bc14142000b161344bd24caf6ddd319b7319055aedaf9b0692b125730af7
     container_name: mep-lgtm
@@ -45,6 +46,7 @@ services:
       - "${GRAFANA_PORT:-3000}:3000"
       - "${OTLP_GRPC_PORT:-4317}:4317"
       - "${OTLP_HTTP_PORT:-4318}:4318"
+      - "${PROMETHEUS_PORT:-9090}:9090"
     volumes:
       - ./observability/grafana-dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/mep.yaml:ro
       - ./observability/map-event-pipeline.json:/otel-lgtm/mep-dashboards/map-event-pipeline.json:ro

@@ -19,7 +19,7 @@ processor go to Grafana over OpenTelemetry; one trace follows an event from the 
 |---|---|
 | **Stack** | Scala 3, ZIO 2, zio-http, zio-kafka, Magnum, Kafka / Redpanda, PostgreSQL + PostGIS, Redis, Spark 4, OpenTelemetry (Tempo, Prometheus, Loki, Grafana), Gatling, Docker, Helm |
 | **Performance** | CI baseline load test: 4,730 requests, 0 failed; `POST /api/v1/events` p95 18 ms; event posted → stored in Postgres p95 294 ms ([load testing](#load-testing-gatling)) |
-| **Tests** | 160 tests, 35 of them against real Postgres, Redis and Kafka (Testcontainers), including frozen ones; a golden OpenAPI file; CI builds with sbt and mill, builds the images and installs the Helm chart on kind |
+| **Tests** | 162 tests, 35 of them against real Postgres, Redis and Kafka (Testcontainers), including frozen ones; a golden OpenAPI file; CI builds with sbt and mill, builds the images and installs the Helm chart on kind |
 | **Process** | 26 pull requests, each green in CI before merge; every phase began with a spike whose findings are in [docs/decisions.md](docs/decisions.md) |
 
 ## Highlights
@@ -255,7 +255,8 @@ scripts/demo.sh             # 50 random events around Ukrainian cities, one ever
 
 `docker compose up` also starts `grafana/otel-lgtm`: an OpenTelemetry collector with Tempo, Prometheus, Loki and
 Grafana. Grafana is at `localhost:3000` with the **Map Event Pipeline** dashboard (traffic, latency, ingest and
-processing rates, dead letters, live subscribers, rate limit decisions, the trends stream, recent traces, logs).
+processing rates, ingest-to-stored latency, dead letters, live subscribers, rate limit decisions, the trends stream,
+recent traces, logs). Prometheus itself is published at `localhost:9090` (`PROMETHEUS_PORT`).
 
 ![Grafana dashboard: requests and latency by route, ingest and processing rates, rate limit decisions, recent traces](docs/images/grafana.png)
 
@@ -269,7 +270,8 @@ for the same event.
   enrich, escalate, store, publish). So `POST /api/v1/events` and everything the pipe does for that event are one trace
   across both services; `PipelineSpec` checks this against real Kafka.
 - **Metrics.** Plain ZIO metrics (`mep_http_server_*`, `mep_events_ingested`, `mep_events_processed`,
-  `mep_records_dead_lettered`, `mep_event_processing_duration_ms`, `mep_live_subscribers`), plus ZIO's runtime and
+  `mep_records_dead_lettered`, `mep_event_processing_duration_ms`, `mep_event_ingest_to_stored_ms`,
+  `mep_live_subscribers`), plus ZIO's runtime and
   zio-kafka's own metrics, exported through zio-opentelemetry's bridge. Requests are labelled by route template
   (`/api/v1/events/{id}`) and unknown paths as `unmatched`, so neither ids nor a scanner can create unbounded labels.
 - **The Spark streaming job** exports its own metrics through the plain OpenTelemetry SDK (it does not run on ZIO), from
@@ -315,6 +317,7 @@ run against a running stack:
 
 ```bash
 LOAD_PROFILE=baseline MEP_API_KEY=local-dev-key sbt -batch --server load/run   # smoke (default), baseline or stress; GATE_URL to point elsewhere
+LOAD_PROFILE=baseline sbt -batch --server "load/runMain com.github.olehbohatyi.mep.load.StoredLatencyCheck"   # then the end-to-end limit; PROMETHEUS_URL, default localhost:9090
 ```
 
 It mixes clients posting events (about one in ten retries a key, so duplicates take the 200 path), map clients
@@ -322,7 +325,11 @@ querying (`nearby`, `recent`, `hourly`) and following `/live` (each must receive
 event and polls `GET /api/v1/events/{id}` until it is stored — its group's duration is the end-to-end latency, which
 the HTML report (in `target/gatling`) shows. The run fails when more than 1% of requests fail or a p95 limit is
 exceeded (Gatling SLOs). Open-source Gatling cannot check a group's duration, only its active time (the time in its
-requests, the polling pauses left out), so the end-to-end limit bounds that, a weaker check than the report's figure. The
+requests, the polling pauses left out), so its end-to-end SLO is weaker than the report's figure. The end-to-end limit
+proper is `StoredLatencyCheck`'s: the pipe records every event's time from the gate accepting it to its row in Postgres
+(`mep_event_ingest_to_stored_ms`, also on the Grafana dashboard), and the check asks Prometheus which share of the events
+stored during the run made it within the profile's limit, failing below 95 %. The limits are bucket bounds of that
+histogram, so the share is exact, not an interpolated percentile. It counts every event, not only the probe's. The
 **Load test** workflow runs a profile on demand in CI and keeps the report. All of its traffic comes from one API key,
 so run the stack with `GATE_RATE_LIMIT_REQUESTS=0` for the baseline and stress profiles (the workflow does).
 

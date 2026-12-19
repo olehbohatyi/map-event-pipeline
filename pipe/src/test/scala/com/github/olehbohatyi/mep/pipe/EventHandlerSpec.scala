@@ -112,6 +112,34 @@ object EventHandlerSpec extends ZIOSpecDefault:
         stored   <- repo.findById(event.id)
       yield assertTrue(outcome == Outcome.Duplicate, sent.isEmpty, stored.exists(_.status == EventStatus.Resolved))
     },
+    // The histogram is global and other tests store events at the same time, but on TestClock's 1970 start, which
+    // records as 0 ms: only these tests add a non-zero sum
+    test("records how long after the gate accepted it an event was stored") {
+      val event = Samples.event()
+      for
+        handler <- ZIO.service[EventHandler]
+        _       <- TestClock.setTime(event.createdAt.plusMillis(1234))
+        before  <- PipeMetrics.ingestToStored.value
+        _       <- handler.handle(event)
+        after   <- PipeMetrics.ingestToStored.value
+      yield assertTrue(
+        after.count - before.count >= 1L,
+        after.sum - before.sum >= 1234.0,
+        after.sum - before.sum < 777000.0,
+      )
+    },
+    test("a redelivered event that is already stored does not count its latency again") {
+      val event = Samples.event()
+      for
+        handler <- ZIO.service[EventHandler]
+        repo    <- ZIO.service[InMemoryEventRepo]
+        _       <- repo.insert(event.copy(status = EventStatus.Enriched))
+        _       <- TestClock.setTime(event.createdAt.plusMillis(777000))
+        before  <- PipeMetrics.ingestToStored.value
+        outcome <- handler.handle(event)
+        after   <- PipeMetrics.ingestToStored.value
+      yield assertTrue(outcome == Outcome.Processed("hazards"), after.sum - before.sum < 777000.0)
+    },
     // Two acknowledgements in a row cost twice one; the pipe handles a partition's events one at a time
     test("sends the enriched and typed records at once, waiting for one acknowledgement instead of two in a row") {
       ZIO
