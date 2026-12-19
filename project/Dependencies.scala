@@ -7,7 +7,7 @@ object Versions {
   val zio        = "2.1.28"
   val zioConfig  = "4.1.3"
   val zioKafka   = "4.2.0"
-  val zioHttp    = "3.12.0"
+  val zioHttp    = "3.12.1"
   val zioRedis   = "1.3.3"
   val zioJson    = "1.1.3"
   val zioSchema  = "1.9.2"
