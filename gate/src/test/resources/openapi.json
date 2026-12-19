@@ -341,7 +341,7 @@
         "type" : "object"
       },
       "ServerSentEvent" : {
-        "description" : "Server-Sent Event (SSE) as defined by\nhttps://html.spec.whatwg.org/multipage/server-sent-events.html#server-sent-events\n@param data\ndata, may span multiple lines\n@param eventType\noptional type, must not contain \\n or \\r\n@param id\noptional id, must not contain \\n or \\r\n@param retry\noptional reconnection delay",
+        "description" : "A server-sent event (https://html.spec.whatwg.org/multipage/server-sent-events.html): `data`, with the optional `eventType` (sent as `event`), `id` and `retry` (in milliseconds).",
         "properties" : {
           "data" : {
             "type" : "string"
