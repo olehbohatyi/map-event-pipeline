@@ -191,11 +191,19 @@ object GateApi:
 
   val openApi: OpenAPI =
     val generated = OpenAPIGen.fromEndpoints("Map Event Pipeline API", "1.0.0", endpoints.head, endpoints.tail*)
-    // The generator refers to a ServerSentEvent schema for the live stream but never writes one
+    // The generator refers to a ServerSentEvent schema for the live stream but never writes one. Its description is
+    // ours: the derived one is zio-http's Scaladoc, which changes with zio-http's releases
     val sse       = OpenAPI.Key.fromString("ServerSentEvent").get ->
       OpenAPI
         .ReferenceOr
-        .Or(JsonSchema.fromZSchema(ServerSentEvent.schema[String], SchemaRef(SchemaSpec.OpenAPI, SchemaStyle.Inline)))
+        .Or(
+          JsonSchema
+            .fromZSchema(ServerSentEvent.schema[String], SchemaRef(SchemaSpec.OpenAPI, SchemaStyle.Inline))
+            .description(
+              "A server-sent event (https://html.spec.whatwg.org/multipage/server-sent-events.html): `data`, with " +
+                "the optional `eventType` (sent as `event`), `id` and `retry` (in milliseconds)."
+            )
+        )
     val comps     = generated.components.getOrElse(OpenAPI.Components())
     // The key is checked by GateRoutes.guarded, not by the endpoints (an endpoint's own auth would demand a key even
     // when the gate is configured not to), so the document gets the scheme here. Every POST is a write that needs it
