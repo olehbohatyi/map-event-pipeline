@@ -114,9 +114,11 @@ final class LoadSimulation extends Simulation:
       live.injectOpen(rampUsers(profile.liveClients).during(profile.rampUp)),
       probe.injectOpen(constantUsersPerSec(profile.probesPerSec).during(total)),
     ).protocols(protocol)
-      .assertions(
-        global().failedRequests().percent().lt(1.0),
-        details("POST /api/v1/events").responseTime().percentile(95.0).lt(profile.ingestP95Ms),
-        details("ingest to stored").responseTime().percentile(95.0).lt(profile.endToEndP95Ms),
-        details("ingest to stored").failedRequests().percent().lt(1.0),
+      // Open-source Gatling checks a group's active time (its requests, pauses excluded), not its duration: the report
+      // still shows the probe's end-to-end duration (gatling.conf), but this limit only bounds the time in requests
+      .slos(
+        slo.requests().errorRatio().lt(1.0),
+        slo.request("POST /api/v1/events").responseTime().percentile(95.0).lt(profile.ingestP95Ms),
+        slo.group("ingest to stored").activeTime().percentile(95.0).lt(profile.endToEndP95Ms),
+        slo.group("ingest to stored").errorRatio().lt(1.0),
       )

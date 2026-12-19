@@ -194,14 +194,14 @@ coordinates, e.g. `Kyiv City`, `Lviv Oblast`, `Autonomous Republic of Crimea`.
 | ZIO / zio-streams / zio-test | 2.1.27 |
 | zio-http · zio-kafka · zio-redis | 3.12.0 · 4.2.0 · 1.3.3 |
 | zio-json · zio-schema · zio-config · zio-logging | 1.1.3 · 1.9.2 · 4.1.3 · 2.5.5 |
-| Magnum (JDBC/ZIO) · Flyway · HikariCP | 2.0.0 · 13.13.0 · 7.1.0 |
-| zio-opentelemetry · OpenTelemetry SDK | 3.1.21 · 1.68.0 |
+| Magnum (JDBC/ZIO) · Flyway · HikariCP | 2.0.0 · 13.15.0 · 7.1.0 |
+| zio-opentelemetry · OpenTelemetry SDK | 3.1.21 · 1.69.1 |
 | grafana/otel-lgtm (collector, Tempo, Prometheus, Loki, Grafana) | 0.38.1, pinned by digest |
 | Spark | 4.3.0 |
 | Testcontainers | 2.0.5 |
 | PostgreSQL + PostGIS · Redis | 18.6 + 3.6.4 (`postgis/postgis:18-3.6-alpine`, pinned by digest) · 8.6.3 |
 | Apache Kafka (KRaft) · Redpanda | 4.3.0 · v26.1.9 |
-| sbt · mill | 2.1.2 · 1.4.1 |
+| sbt · mill | 2.1.3 · 1.4.1 |
 
 **Why `stat` is different:** Spark 4.x links against the Scala 2.13 standard library. From Scala 3.8 on, the standard
 library is compiled by Scala 3, and Spark's runtime reflection fails on it. Spark also does not run on JDK 24+. So
@@ -310,7 +310,7 @@ CI does the same in the `k8s` job on every push. The stack without lgtm used abo
 
 ### Load testing (Gatling)
 
-`load` is a Gatling 3.16 simulation, written with Gatling's Java DSL from Scala 3 (its Scala DSL is built for 2.13),
+`load` is a Gatling 3.17 simulation, written with Gatling's Java DSL from Scala 3 (its Scala DSL is built for 2.13),
 run against a running stack:
 
 ```bash
@@ -319,8 +319,10 @@ LOAD_PROFILE=baseline MEP_API_KEY=local-dev-key sbt -batch --server load/run   #
 
 It mixes clients posting events (about one in ten retries a key, so duplicates take the 200 path), map clients
 querying (`nearby`, `recent`, `hourly`) and following `/live` (each must receive an event), and a probe that posts an
-event and polls `GET /api/v1/events/{id}` until it is stored — its group's duration is the end-to-end latency. The run
-fails when more than 1% of requests fail or a p95 limit is exceeded; the HTML report lands in `target/gatling`. The
+event and polls `GET /api/v1/events/{id}` until it is stored — its group's duration is the end-to-end latency, which
+the HTML report (in `target/gatling`) shows. The run fails when more than 1% of requests fail or a p95 limit is
+exceeded (Gatling SLOs). Open-source Gatling cannot check a group's duration, only its active time (the time in its
+requests, the polling pauses left out), so the end-to-end limit bounds that, a weaker check than the report's figure. The
 **Load test** workflow runs a profile on demand in CI and keeps the report. All of its traffic comes from one API key,
 so run the stack with `GATE_RATE_LIMIT_REQUESTS=0` for the baseline and stress profiles (the workflow does).
 
