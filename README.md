@@ -191,11 +191,11 @@ coordinates, e.g. `Kyiv City`, `Lviv Oblast`, `Autonomous Republic of Crimea`.
 |---|---|
 | Scala | 3.10.1 (`stat`: 3.7.4, see below) |
 | JDK | 27 (`stat` runs on 21) |
-| ZIO / zio-streams / zio-test | 2.1.27 |
-| zio-http · zio-kafka · zio-redis | 3.12.0 · 4.2.0 · 1.3.3 |
+| ZIO / zio-streams / zio-test | 2.1.28 |
+| zio-http · zio-kafka · zio-redis | 3.12.1 · 4.2.0 · 1.3.3 |
 | zio-json · zio-schema · zio-config · zio-logging | 1.1.3 · 1.9.2 · 4.1.3 · 2.5.5 |
 | Magnum (JDBC/ZIO) · Flyway · HikariCP | 2.0.0 · 13.15.0 · 7.1.0 |
-| zio-opentelemetry · OpenTelemetry SDK | 3.1.21 · 1.69.1 |
+| zio-opentelemetry · OpenTelemetry SDK | 3.1.22 · 1.69.1 |
 | grafana/otel-lgtm (collector, Tempo, Prometheus, Loki, Grafana) | 0.38.1, pinned by digest |
 | Spark | 4.3.0 |
 | Testcontainers | 2.0.5 |
