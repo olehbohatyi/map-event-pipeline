@@ -80,7 +80,9 @@ docker compose up -d --build          # full stack (cp .env.example .env first)
   `TrendsApp`'s listener records each batch's progress into `TrendsMetrics`; test with an `InMemoryMetricReader`.
 - Load test (`load`): limits are Gatling SLOs (`slos`, not the deprecated `assertions`); open-source Gatling checks a
   group's active time, never its duration, so the end-to-end limit leaves out the polling pauses while the report
-  (`useGroupDurationMetric`) shows the duration. Gatling's Java DSL from Scala 3 — `then` needs backticks, import only `Simulation` from
+  (`useGroupDurationMetric`) shows the duration. The real end-to-end limit is `StoredLatencyCheck` (run after
+  `load/run`): the share of `mep_event_ingest_to_stored_ms` (recorded by `EventHandler` on first insert only) within
+  the limit, from Prometheus; profile limits must stay bucket bounds of that histogram (`PipeMetrics`). Gatling's Java DSL from Scala 3 — `then` needs backticks, import only `Simulation` from
   `io.gatling.javaapi.core` (its package also has an `exec`), and the forked JVM needs
   `--add-opens=java.base/java.lang=ALL-UNNAMED`. A probe must not add load that grows with latency (it polls the
   event by id). The pipe processes partitions in parallel, in order within each; keep it that way.

@@ -38,6 +38,13 @@ jobs:
         run: MEP_API_KEY=$(sed -n 's/^MEP_API_KEY=//p' .env) sbt -batch --server load/run
         env:
           LOAD_PROFILE: ${{ inputs.profile }}
+      - name: Ingest to stored
+        # Open-source Gatling cannot check the probe group's duration; the pipe records every event's ingest-to-stored
+        # time, read here from Prometheus. Also after a Gatling failure, to see both results
+        if: ${{ !cancelled() }}
+        run: sbt -batch --server "load/runMain com.github.olehbohatyi.mep.load.StoredLatencyCheck"
+        env:
+          LOAD_PROFILE: ${{ inputs.profile }}
       - name: Keep the report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

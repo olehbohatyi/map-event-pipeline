@@ -115,7 +115,8 @@ final class LoadSimulation extends Simulation:
       probe.injectOpen(constantUsersPerSec(profile.probesPerSec).during(total)),
     ).protocols(protocol)
       // Open-source Gatling checks a group's active time (its requests, pauses excluded), not its duration: the report
-      // still shows the probe's end-to-end duration (gatling.conf), but this limit only bounds the time in requests
+      // still shows the probe's end-to-end duration (gatling.conf), but this limit only bounds the time in requests.
+      // StoredLatencyCheck checks the end-to-end limit itself, on every event, from the pipe's metric
       .slos(
         slo.requests().errorRatio().lt(1.0),
         slo.request("POST /api/v1/events").responseTime().percentile(95.0).lt(profile.ingestP95Ms),
