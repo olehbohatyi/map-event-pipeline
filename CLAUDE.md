@@ -38,8 +38,9 @@ docker compose up -d --build          # full stack (cp .env.example .env first)
 - Workflows: every action is pinned by commit SHA with its version in a comment (Dependabot updates both, grouped;
   Steward does not touch actions) and every workflow starts with a read-only token, jobs asking for more. CI's
   `dependencies` job submits sbt's graph to GitHub in a job of its own (an sbt 2 server started by an earlier step
-  lacks `GITHUB_TOKEN`); `dependency-review` compares the PR's *merge* commit (`github.sha`, where that snapshot is
-  filed) with its base, or with `main` on a dispatched run. The `docker` job writes a CycloneDX SBOM of each image and
+  lacks `GITHUB_TOKEN`); `dependency-review` compares the PR's *head* commit (where the submission action files
+  the snapshot, not `github.sha`, the merge commit) with its base, or `github.sha` with `main` on a dispatched run; it
+  passes without a snapshot, so a step after it fails if there is none. The `docker` job writes a CycloneDX SBOM of each image and
   scans it with grype.
 - CI downloads go through `scripts/retry.sh` in a step before the build or test (registries answer runners with 429);
   never wrap a build or test in it. The `dist` job builds the apps once, with the Dockerfile's `build` stage, and the
