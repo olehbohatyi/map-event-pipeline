@@ -25,15 +25,18 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       # A pull request opened or updated with GITHUB_TOKEN gets a CI run that waits for approval and never starts a
       # job. GITHUB_TOKEN may still dispatch a workflow; the run's checks land on the head commit, so the PR shows them.
-      # Each head commit is dispatched once, so a rerun of this workflow does not repeat CI.
+      # Each head commit is dispatched once, so a rerun of this workflow does not repeat CI. The branches are listed, not
+      # the pull requests: `gh pr list --author` searches an index that misses one opened a second ago.
       - name: Run CI on Scala Steward's pull requests
         if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+        # Names bash to get pipefail: a failed listing must fail the step, not look like an empty one
+        shell: bash
         run: |
-          gh pr list --author app/github-actions --state open --json headRefName,headRefOid \
-            --jq '.[] | select(.headRefName | startswith("update/")) | "\(.headRefName) \(.headRefOid)"' |
+          gh api --paginate "repos/$GH_REPO/git/matching-refs/heads/update/" \
+            --jq '.[] | "\(.ref | ltrimstr("refs/heads/")) \(.object.sha)"' |
           while read -r branch sha; do
             runs=$(gh run list --workflow ci.yml --event workflow_dispatch --commit "$sha" --json databaseId --jq length)
             if [ "$runs" = 0 ]; then
