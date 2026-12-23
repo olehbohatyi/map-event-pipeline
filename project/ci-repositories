@@ -1,0 +1,6 @@
+# Where sbt downloads from in CI (-Dsbt.repository.config): Maven Central blocks some runners' addresses for minutes
+# (429 to every request), so Google's mirror of it comes first. Central stays for what the mirror does not have yet.
+[repositories]
+  local
+  google-maven-central: https://maven-central.storage-download.googleapis.com/maven2/
+  maven-central

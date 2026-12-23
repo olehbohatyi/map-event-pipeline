@@ -13,7 +13,10 @@ WORKDIR /src
 
 # Resolve dependencies first so source edits don't invalidate this layer
 COPY build.sbt ./
-COPY project/build.properties project/plugins.sbt project/Dependencies.scala project/
+COPY project/build.properties project/plugins.sbt project/Dependencies.scala project/ci-repositories project/
+# CI passes -Dsbt.repository.config=project/ci-repositories
+ARG SBT_OPTS=""
+ENV SBT_OPTS=$SBT_OPTS
 RUN --mount=type=cache,target=/root/.cache/coursier \
     --mount=type=cache,target=/root/.sbt \
     --mount=type=cache,target=/root/.ivy2 \
