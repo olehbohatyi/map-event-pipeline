@@ -11,6 +11,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # sbt and mill download from Google's mirror of Maven Central first (see project/ci-repositories)
+  SBT_OPTS: -Dsbt.repository.config=project/ci-repositories
+  MAVEN_MIRROR: https://maven-central.storage-download.googleapis.com/maven2
+  COURSIER_REPOSITORIES: ivy2Local|https://maven-central.storage-download.googleapis.com/maven2|central
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -44,6 +50,12 @@ jobs:
             21
             27
           cache: sbt
+          # The action's own list plus the repositories: files are cached under the address they came from
+          cache-dependency-path: |
+            **/*.sbt
+            **/project/build.properties
+            **/project/**.scala
+            project/ci-repositories
       - uses: sbt/setup-sbt@9491e4c02f17d1c7117b88ca1d882a6eb61c1895 # v1.6.1
       # Only downloads are retried, here and in the other jobs: a failed build or test fails at once
       - name: Download dependencies
@@ -73,8 +85,20 @@ jobs:
           path: |
             ~/.cache/mill
             ~/.cache/coursier
-          key: mill-${{ runner.os }}-${{ hashFiles('mill', 'build.mill') }}
-          restore-keys: mill-${{ runner.os }}-
+          # "mirror": files are cached under the address they came from
+          key: mill-mirror-${{ runner.os }}-${{ hashFiles('mill', 'build.mill') }}
+          restore-keys: mill-mirror-${{ runner.os }}-
+      - name: Download mill from the mirror
+        # The launcher script knows only Maven Central. Asked for a dry run it prints the URL and where it keeps the
+        # file; if this fails, it downloads mill itself in the next step
+        continue-on-error: true
+        run: |
+          { read -r url; read -r file; } < <(MILL_TEST_DRY_RUN_LAUNCHER_SCRIPT=1 ./mill)
+          [ -s "$file" ] && exit 0
+          mkdir -p "$(dirname "$file")"
+          curl -fsSL -o "$file.part" "${url/https:\/\/repo1.maven.org\/maven2/$MAVEN_MIRROR}"
+          chmod +x "$file.part"
+          mv "$file.part" "$file"
       - name: Download mill and dependencies
         run: scripts/retry.sh ./mill --no-server --ticker false __.prepareOffline
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -104,6 +128,12 @@ jobs:
           distribution: temurin
           java-version: 27
           cache: sbt
+          # The action's own list plus the repositories: files are cached under the address they came from
+          cache-dependency-path: |
+            **/*.sbt
+            **/project/build.properties
+            **/project/**.scala
+            project/ci-repositories
       - uses: sbt/setup-sbt@9491e4c02f17d1c7117b88ca1d882a6eb61c1895 # v1.6.1
       # The action starts an sbt server and gives it 300 seconds, too few when the download of sbt itself hangs. This
       # runs without a server, so none is left behind without the token
@@ -148,10 +178,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Download dependencies
-        run: scripts/retry.sh docker build --target deps --output type=cacheonly .
+        run: scripts/retry.sh docker build --build-arg SBT_OPTS="$SBT_OPTS" --target deps --output type=cacheonly .
       - name: Build the apps
         # A tar keeps the start scripts executable; an artifact alone would not
-        run: docker build --target dist --output type=tar,dest=dist.tar .
+        run: docker build --build-arg SBT_OPTS="$SBT_OPTS" --target dist --output type=tar,dest=dist.tar .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist

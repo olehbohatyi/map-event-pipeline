@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Google's mirror of Maven Central first, as in ci.yml
+  SBT_OPTS: -Dsbt.repository.config=project/ci-repositories
+
 jobs:
   gatling:
     runs-on: ubuntu-latest
@@ -23,6 +27,12 @@ jobs:
           distribution: temurin
           java-version: 27
           cache: sbt
+          # The action's own list plus the repositories: files are cached under the address they came from
+          cache-dependency-path: |
+            **/*.sbt
+            **/project/build.properties
+            **/project/**.scala
+            project/ci-repositories
       - uses: sbt/setup-sbt@9491e4c02f17d1c7117b88ca1d882a6eb61c1895 # v1.6.1
       - name: Download dependencies and images
         run: |

@@ -42,6 +42,9 @@ docker compose up -d --build          # full stack (cp .env.example .env first)
   the snapshot, not `github.sha`, the merge commit) with its base, or `github.sha` with `main` on a dispatched run; it
   passes without a snapshot, so a step after it fails if there is none. The `docker` job writes a CycloneDX SBOM of each image and
   scans it with grype.
+- CI resolves from Google's mirror of Maven Central first, Central second (`project/ci-repositories` for sbt,
+  `COURSIER_REPOSITORIES` for mill): Central blocks some runners' addresses for minutes, and no retry from the same
+  address gets through. Local builds use Central alone.
 - CI downloads go through `scripts/retry.sh` in a step before the build or test (registries answer runners with 429);
   never wrap a build or test in it. The `dist` job builds the apps once, with the Dockerfile's `build` stage, and the
   `docker` and `k8s` jobs put its output in place of that stage (`--build-context build=dist`); do not go back to one
