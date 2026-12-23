@@ -558,12 +558,13 @@ How the work is organised:
 ```
 ├── build.sbt, project/       sbt build (versions in project/Dependencies.scala)
 ├── build.mill, mill          mill build + launcher
-├── Dockerfile                build stage + gate / pipe / stat targets
+├── Dockerfile                deps and build stages + gate / pipe / stat targets
 ├── docker-compose.yml        infrastructure, apps, `stat` profile (batch `stat`, streaming `trends`)
 ├── deploy/helm/              Helm chart (gate, pipe, optional in-cluster infra and otel-lgtm)
 ├── docs/decisions.md         what each phase's spike found, and the decisions that followed
 ├── observability/            Grafana dashboard and its provisioning (mounted into otel-lgtm)
 ├── scripts/verify.sh         the checks CI runs
+├── scripts/retry.sh          retries CI's downloads (registry rate limits)
 ├── scripts/regions/          buildSeed.sc: regenerates the region polygons from Natural Earth
 ├── CLAUDE.md, .claude/       Claude Code brief, /verify skill, scalafmt hook
 ├── core/src/main

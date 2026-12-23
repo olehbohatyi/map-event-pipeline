@@ -45,10 +45,16 @@ jobs:
             27
           cache: sbt
       - uses: sbt/setup-sbt@9491e4c02f17d1c7117b88ca1d882a6eb61c1895 # v1.6.1
+      # Only downloads are retried, here and in the other jobs: a failed build or test fails at once
+      - name: Download dependencies
+        run: scripts/retry.sh sbt -batch --server update
       - name: Format, compile, unit tests
         run: sbt -batch --server check
         env:
           SPARK_JAVA_HOME: ${{ env.JAVA_HOME_21_X64 }}
+      # The same images as in it/.../Containers.scala
+      - name: Pull the integration tests' images
+        run: scripts/retry.sh docker compose --env-file .env.example pull postgres redis kafka
       - name: Integration tests (Testcontainers)
         run: sbt -batch --server itTest
 
@@ -60,6 +66,24 @@ jobs:
         with:
           distribution: temurin
           java-version: 27
+      # Saved from main only: a copy per pull request would push the other caches out of the repository's 10 GB
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: |
+            ~/.cache/mill
+            ~/.cache/coursier
+          key: mill-${{ runner.os }}-${{ hashFiles('mill', 'build.mill') }}
+          restore-keys: mill-${{ runner.os }}-
+      - name: Download mill and dependencies
+        run: scripts/retry.sh ./mill --no-server --ticker false __.prepareOffline
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cache/mill
+            ~/.cache/coursier
+          key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: Compile and unit tests
         run: ./mill --no-server __.compile + core.test + gate.test + pipe.test + stat.test + load.test
 
@@ -81,6 +105,10 @@ jobs:
           java-version: 27
           cache: sbt
       - uses: sbt/setup-sbt@9491e4c02f17d1c7117b88ca1d882a6eb61c1895 # v1.6.1
+      # The action starts an sbt server and gives it 300 seconds, too few when the download of sbt itself hangs. This
+      # runs without a server, so none is left behind without the token
+      - name: Download dependencies
+        run: scripts/retry.sh sbt -batch --server update
       - uses: scalacenter/sbt-dependency-submission@d84eef4c09e633bcf5f113bcad7fd5e9af1baee9 # v3.2.3
 
   # Fails a change that adds a dependency with a known high or critical vulnerability. The snapshot above is filed
@@ -99,11 +127,31 @@ jobs:
           base-ref: ${{ github.event.pull_request.base.sha || 'main' }}
           head-ref: ${{ github.sha }}
 
+  # Builds the apps with the Dockerfile's build stage, once for all the image jobs: four builds at a time, each
+  # downloading every dependency, got the runners rate limited
+  dist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Download dependencies
+        run: scripts/retry.sh docker build --target deps --output type=cacheonly .
+      - name: Build the apps
+        # A tar keeps the start scripts executable; an artifact alone would not
+        run: docker build --target dist --output type=tar,dest=dist.tar .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist.tar
+          # Long enough to rerun a failed image job a few days later
+          retention-days: 7
+
   # Builds the images, keeps a CycloneDX SBOM of each as a run artifact and scans it with grype; every finding goes to
   # the repository's code scanning alerts. A critical vulnerability with a fix available fails the gate or pipe image;
   # the stat image is Apache's Spark image, whose OS packages are theirs to update, so its scan only reports.
   docker:
     name: docker (${{ matrix.image }})
+    needs: dist
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -121,11 +169,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
       - name: Build the image
+        # Nothing is compiled here, only the base image is pulled, so all of it can be retried
         run: |
-          cp .env.example .env
-          service=${{ matrix.image }}
-          docker compose --profile stat build "${service#map-event-}"
+          mkdir dist && tar -xf dist.tar -C dist
+          image=${{ matrix.image }}
+          scripts/retry.sh docker build --load --target "${image#map-event-}" --build-context build=dist \
+            -t "$image:latest" .
       - name: SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
@@ -156,14 +209,20 @@ jobs:
   # The Helm chart on a kind cluster: install with in-cluster Postgres, Redis and Kafka, then post an event and wait
   # until the pipe has stored it
   k8s:
+    needs: dist
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
       - name: Build images
         run: |
-          docker build --target gate -t map-event-gate:latest .
-          docker build --target pipe -t map-event-pipe:latest .
+          mkdir dist && tar -xf dist.tar -C dist
+          for app in gate pipe; do
+            scripts/retry.sh docker build --load --target $app --build-context build=dist -t map-event-$app:latest .
+          done
       - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
         with:
           cluster_name: mep
@@ -189,7 +248,7 @@ jobs:
 
   status:
     if: ${{ always() && github.event_name == 'workflow_dispatch' }}
-    needs: [sbt, mill, dependencies, dependency-review, docker, k8s]
+    needs: [sbt, mill, dependencies, dependency-review, dist, docker, k8s]
     runs-on: ubuntu-latest
     permissions:
       statuses: write
