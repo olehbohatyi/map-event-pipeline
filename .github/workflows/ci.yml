@@ -111,21 +111,34 @@ jobs:
         run: scripts/retry.sh sbt -batch --server update
       - uses: scalacenter/sbt-dependency-submission@d84eef4c09e633bcf5f113bcad7fd5e9af1baee9 # v3.2.3
 
-  # Fails a change that adds a dependency with a known high or critical vulnerability. The snapshot above is filed
-  # under GITHUB_SHA, which for a pull request is its merge commit, not its head, so that is the commit compared. A
+  # Fails a change that adds a dependency with a known high or critical vulnerability. The action above files
+  # a pull request's snapshot under its head commit, not under GITHUB_SHA (the merge commit), so the head is compared. A
   # dispatched run (Scala Steward's pull requests) has no pull request, so it compares the commit with main.
   dependency-review:
     if: ${{ github.event_name != 'push' }}
     needs: dependencies
     runs-on: ubuntu-latest
+    env:
+      BASE: ${{ github.event.pull_request.base.sha || 'main' }}
+      HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
           # The snapshot from `dependencies` can take a moment to be processed
           retry-on-snapshot-warnings: true
-          base-ref: ${{ github.event.pull_request.base.sha || 'main' }}
-          head-ref: ${{ github.sha }}
+          base-ref: ${{ env.BASE }}
+          head-ref: ${{ env.HEAD }}
+      - name: Check that the snapshot was compared
+        # Without a snapshot of the head the review knows none of sbt's dependencies, and passes. GitHub says so only in
+        # a response header, in base64
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          response=$(gh api -i "repos/${{ github.repository }}/dependency-graph/compare/$BASE...$HEAD")
+          warnings=$(sed -n 's/^x-github-dependency-graph-snapshot-warnings: *//Ip' <<<"$response" | tr -d '\r' | base64 -d)
+          echo "${warnings:-no snapshot warnings}"
+          if grep -q "No snapshots were found for the head SHA" <<<"$warnings"; then exit 1; fi
 
   # Builds the apps with the Dockerfile's build stage, once for all the image jobs: four builds at a time, each
   # downloading every dependency, got the runners rate limited
