@@ -41,6 +41,10 @@ docker compose up -d --build          # full stack (cp .env.example .env first)
   lacks `GITHUB_TOKEN`); `dependency-review` compares the PR's *merge* commit (`github.sha`, where that snapshot is
   filed) with its base, or with `main` on a dispatched run. The `docker` job writes a CycloneDX SBOM of each image and
   scans it with grype.
+- CI downloads go through `scripts/retry.sh` in a step before the build or test (registries answer runners with 429);
+  never wrap a build or test in it. The `dist` job builds the apps once, with the Dockerfile's `build` stage, and the
+  `docker` and `k8s` jobs put its output in place of that stage (`--build-context build=dist`); do not go back to one
+  full build per image. The mill cache is saved from main only (the repository's cache is limited to 10 GB).
 - Scala Steward opens its PRs with `GITHUB_TOKEN`, so their `pull_request` CI run waits for approval and never starts;
   its workflow dispatches `ci.yml` on each new head commit instead. A dispatch runs the branch's own `ci.yml`, so
   Steward rebases its PRs whenever main moves (`updatePullRequests = "always"`); a push of ours stops that. A

@@ -2,8 +2,8 @@
 # One build stage, three runtime targets: gate, pipe, stat
 #   docker build --target gate -t map-event-gate .
 
-# ── build ────────────────────────────────────────────────────────────────────
-FROM eclipse-temurin:27-jdk AS build
+# ── deps: everything the build downloads; a target of its own, so CI can retry it without retrying the build ──
+FROM eclipse-temurin:27-jdk AS deps
 ARG SBT_VERSION=2.0.11
 # Retry flaky artifact downloads instead of failing the build
 ENV COURSIER_RETRY=5
@@ -19,6 +19,8 @@ RUN --mount=type=cache,target=/root/.cache/coursier \
     --mount=type=cache,target=/root/.ivy2 \
     sbt -batch --server update
 
+# ── build ────────────────────────────────────────────────────────────────────
+FROM deps AS build
 COPY core/src/main core/src/main
 COPY gate/src/main gate/src/main
 COPY pipe/src/main pipe/src/main
@@ -32,6 +34,11 @@ RUN mkdir -p /out \
  && cp -r target/out/jvm/scala-*/gate/universal/stage /out/gate \
  && cp -r target/out/jvm/scala-*/pipe/universal/stage /out/pipe \
  && cp target/out/jvm/scala-*/stat/stat.jar /out/stat.jar
+
+# ── dist: the built apps alone. CI exports them once and passes them to the image builds in place of `build`:
+#   docker build --target gate --build-context build=<exported directory> .
+FROM scratch AS dist
+COPY --from=build /out /out
 
 # ── gate: HTTP API ───────────────────────────────────────────────────────────
 FROM eclipse-temurin:27-jre AS gate
