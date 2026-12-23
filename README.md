@@ -1,6 +1,11 @@
 # map-event-pipeline
 
 [![CI](https://github.com/olehbohatyi/map-event-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/olehbohatyi/map-event-pipeline/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Scala 3](https://img.shields.io/badge/Scala-3-DC322F?logo=scala&logoColor=white)](https://www.scala-lang.org)
+[![ZIO 2](https://img.shields.io/badge/ZIO-2-red)](https://zio.dev)
+[![Apache Kafka](https://img.shields.io/badge/Apache%20Kafka-4-231F20?logo=apachekafka&logoColor=white)](https://kafka.apache.org)
+[![Apache Spark](https://img.shields.io/badge/Apache%20Spark-4-E25A1C?logo=apachespark&logoColor=white)](https://spark.apache.org)
 
 A road-event pipeline built to show backend work in **Scala 3** and **ZIO 2** end to end: an HTTP API, **Kafka /
 Redpanda**, a stream processor, **PostgreSQL/PostGIS**, **Redis**, **Apache Spark** batch and streaming jobs,
@@ -583,3 +588,7 @@ How the work is organised:
 ├── load/                     Gatling simulation (Java DSL from Scala 3) and its profiles
 └── it/                       Testcontainers specs
 ```
+
+## License
+
+[MIT](LICENSE)
