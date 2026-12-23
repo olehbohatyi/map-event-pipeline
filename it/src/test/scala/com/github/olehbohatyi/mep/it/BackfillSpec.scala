@@ -9,7 +9,8 @@ import org.flywaydb.core.Flyway
 import com.github.olehbohatyi.mep.stores.DataSourceLayer
 
 // The upgrade path: a database that already ran the region seed (V3) and holds events enriched before
-// the polygons existed, then gets the later migrations
+// the polygons existed, then gets the later migrations. Each test starts from an empty database of its own,
+// one at a time to go easy on Docker
 object BackfillSpec extends ZIOSpecDefault:
 
   private def migrateTo(target: String): RIO[DataSource, Unit] =
@@ -62,5 +63,31 @@ object BackfillSpec extends ZIOSpecDefault:
         // zone_50_30 and zone_49_24 no longer have events; the others still do
         stats == "Odesa Oblast, zone_52_21",
       )
-    }
-  ) @@ TestAspect.withLiveClock).provideShared(Containers.postgres, DataSourceLayer.live)
+    },
+    test("moves events at impossible coordinates to where /nearby finds them, and refuses new ones") {
+      for
+        _      <- migrateTo("6")
+        _      <- exec(
+                    List(
+                      event("fine", 50.4501, 30.5234, "Kyiv City"),
+                      event("lat", 91, 30, "zone_91_30"),
+                      event("lon", 10, 181, "zone_10_181"),
+                      event("kyiv", 50.4501, 390.5234, "zone_50_390"), // a full turn east of Kyiv
+                      event("infinite", 1, 1, "zone_1_1").replace(" 1.0, 1.0,", " 'Infinity', 1.0,"),
+                    ).mkString("\n")
+                  )
+        _      <- migrateTo("latest")
+        places <- scalar(
+                    """SELECT string_agg(description || '=' || round(lat::numeric, 4) || '/' || round(lon::numeric, 4)
+                      |  || '/' || region, ', ' ORDER BY description) FROM map_events""".stripMargin
+                  )
+        badLat <- exec(event("new", 90.1, 0, "zone_90_0")).either
+        badLon <- exec(event("new", 0, -180.1, "zone_0_-181")).either
+      yield assertTrue(
+        places == "fine=50.4501/30.5234/Kyiv City, kyiv=50.4501/30.5234/Kyiv City, " +
+          "lat=89.0000/30.0000/zone_89_30, lon=10.0000/-179.0000/zone_10_-179",
+        badLat.left.exists(_.getMessage.contains("map_events_lat_range")),
+        badLon.left.exists(_.getMessage.contains("map_events_lon_range")),
+      )
+    },
+  ) @@ TestAspect.withLiveClock @@ TestAspect.sequential).provide(Containers.postgres, DataSourceLayer.live)

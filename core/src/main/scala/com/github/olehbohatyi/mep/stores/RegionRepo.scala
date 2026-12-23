@@ -7,6 +7,7 @@ import javax.sql.DataSource
 import com.augustnagro.magnum.{ sql, DbCodec }
 import com.augustnagro.magnum.magzio.TransactorZIO
 import com.github.olehbohatyi.mep.domain.{ GeoPoint, Region }
+import Sql.given
 
 trait RegionRepo:
   // The region whose polygon contains the point; None for points outside every known region (e.g. at sea)

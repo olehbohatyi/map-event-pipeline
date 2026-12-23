@@ -10,6 +10,7 @@ import zio.test.*
 import java.time.Instant
 import java.util.UUID
 
+import io.github.iltotore.iron.autoRefine
 import com.github.olehbohatyi.mep.caches.RateLimiter
 import com.github.olehbohatyi.mep.config.AuthConfig
 import com.github.olehbohatyi.mep.domain.*
@@ -116,6 +117,20 @@ object GateRoutesSpec extends ZIOSpecDefault:
     test("accepts a valid event with 202") {
       call(Request.post(URL(Path.decode("/api/v1/events")), Body.fromString(validBody)))
         .map((s, b) => assertTrue(s == Status.Accepted, b.contains("\"status\":\"accepted\"")))
+    },
+    test("refuses an event at coordinates that do not exist, with 400") {
+      def post(from: String, to: String) =
+        call(Request.post(URL(Path.decode("/api/v1/events")), Body.fromString(validBody.replace(from, to))))
+      for
+        lats  <- ZIO.foreach(List("90.5", "-91", "999"))(post("50.45", _))
+        lons  <- ZIO.foreach(List("180.5", "-181", "999"))(post("30.52", _))
+        edges <- ZIO.collectAll(List(post("50.45", "-90"), post("30.52", "180")))
+      yield assertTrue(
+        (lats ++ lons).forall(_._1 == Status.BadRequest),
+        lats.forall(_._2.contains("lat must be within [-90, 90]")),
+        lons.forall(_._2.contains("lon must be within [-180, 180]")),
+        edges.forall(_._1 == Status.Accepted),
+      )
     },
     test("reports a duplicate Idempotency-Key with 200") {
       val req =

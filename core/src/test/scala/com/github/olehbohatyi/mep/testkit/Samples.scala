@@ -3,6 +3,7 @@ package com.github.olehbohatyi.mep.testkit
 import java.time.Instant
 import java.util.UUID
 
+import io.github.iltotore.iron.autoRefine
 import com.github.olehbohatyi.mep.domain.*
 
 object Samples:

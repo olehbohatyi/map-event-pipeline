@@ -5,6 +5,7 @@ import zio.test.*
 
 import javax.sql.DataSource
 
+import io.github.iltotore.iron.{ autoRefine, refineUnsafe }
 import com.github.olehbohatyi.mep.domain.*
 import com.github.olehbohatyi.mep.stores.*
 import com.github.olehbohatyi.mep.testkit.Samples
@@ -13,7 +14,7 @@ object PostgresSpec extends ZIOSpecDefault:
 
   // Point at a given distance (km) due east of center
   private def east(center: GeoPoint, km: Double): GeoPoint =
-    GeoPoint(center.lat, center.lon + km / (111.32 * math.cos(math.toRadians(center.lat))))
+    GeoPoint(center.lat, (center.lon + km / (111.32 * math.cos(math.toRadians(center.lat)))).refineUnsafe)
 
   private def exec(sql: String): RIO[DataSource, Unit] =
     ZIO.serviceWithZIO[DataSource](ds =>
@@ -67,7 +68,7 @@ object PostgresSpec extends ZIOSpecDefault:
       val mid    = Samples.event(location = east(center, 4))
       val far    = Samples.event(location = east(center, 8))
       // Inside the 5 km bounding box but ~6.4 km away (corner)
-      val corner = Samples.event(location = GeoPoint(center.lat + 4.5 / 111.32, east(center, 4.5).lon))
+      val corner = Samples.event(location = GeoPoint((center.lat + 4.5 / 111.32).refineUnsafe, east(center, 4.5).lon))
       for
         repo    <- ZIO.service[EventRepo]
         _       <- ZIO.foreachDiscard(List(far, corner, mid, near))(repo.insert)

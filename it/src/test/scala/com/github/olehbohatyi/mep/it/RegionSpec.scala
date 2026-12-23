@@ -5,6 +5,7 @@ import zio.test.*
 
 import javax.sql.DataSource
 
+import io.github.iltotore.iron.autoRefine
 import com.github.olehbohatyi.mep.domain.GeoPoint
 import com.github.olehbohatyi.mep.stores.*
 

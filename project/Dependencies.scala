@@ -11,6 +11,7 @@ object Versions {
   val zioRedis   = "1.3.3"
   val zioJson    = "1.1.3"
   val zioSchema  = "1.9.2"
+  val iron       = "3.4.1"
   val zioOtel    = "3.2.0"
   val otel       = "1.69.1"
   val zioLogging = "2.5.5"
@@ -48,6 +49,12 @@ object Dependencies {
   val zioJson             = "dev.zio" %% "zio-json"              % Versions.zioJson
   val zioSchema           = "dev.zio" %% "zio-schema"            % Versions.zioSchema
   val zioSchemaDerivation = "dev.zio" %% "zio-schema-derivation" % Versions.zioSchema
+
+  // Refined types: a value that breaks its constraint cannot be built or decoded
+  val iron = Seq(
+    "io.github.iltotore" %% "iron"          % Versions.iron,
+    "io.github.iltotore" %% "iron-zio-json" % Versions.iron,
+  )
 
   // SQL with type-checked parameters, rows read by derived codecs; magnumzio runs it on ZIO's blocking pool
   val magnum   = Seq(
@@ -103,7 +110,7 @@ object Dependencies {
   )
 
   val coreDeps: Seq[ModuleID] =
-    zio ++ zioConfig ++ zioLogging ++ magnum ++
+    zio ++ zioConfig ++ zioLogging ++ magnum ++ iron ++
       Seq(
         zioKafka,
         zioRedis,

@@ -135,6 +135,11 @@ docker compose up -d --build          # full stack (cp .env.example .env first)
   files Crimea and Sevastopol under another country); changed data means a new `V<n>`. Postgres in tests and compose
   is the `postgis/postgis:18-3.6-alpine` image, pinned by digest in `docker-compose.yml` and `it/.../Containers.scala`
   (upstream has no patch tag; update both together). Testcontainers needs `asCompatibleSubstituteFor("postgres")`.
+- Coordinates are Iron refined types (`Latitude`, `Longitude` in `GeoPoint.scala`): a literal needs
+  `import io.github.iltotore.iron.autoRefine`, a computed value `refineEither` (or `refineUnsafe` in tests). They are
+  type aliases, so givens for them are not found in companions: the schemas are top-level in `domain`, the Magnum codecs
+  in `stores.Sql` (`import Sql.given`). Tightening a refined type that is stored needs a migration first: one row that
+  breaks it fails every query that reads it (V7 repaired old rows and added `CHECK` constraints).
 - Redis outlives deployments: change how regions are resolved or named and cached values from the old code keep
   being served until their TTL. Bump `GeoCache.KeyVersion` (and add a data migration like `V4` if stored values
   change). Test upgrades with real state — a unit test cannot see a stale Redis or an old schema.

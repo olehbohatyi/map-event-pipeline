@@ -7,6 +7,7 @@ import zio.test.*
 
 import javax.sql.DataSource
 
+import io.github.iltotore.iron.autoRefine
 import com.github.olehbohatyi.mep.broker.{ ProducerService, TopicBootstrap }
 import com.github.olehbohatyi.mep.caches.*
 import com.github.olehbohatyi.mep.config.*
