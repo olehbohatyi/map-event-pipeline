@@ -3,6 +3,7 @@ package com.github.olehbohatyi.mep.geo
 import zio.*
 import zio.test.*
 
+import io.github.iltotore.iron.autoRefine
 import com.github.olehbohatyi.mep.caches.GeoCache
 import com.github.olehbohatyi.mep.domain.GeoPoint
 import com.github.olehbohatyi.mep.testkit.{ InMemoryGeoCache, InMemoryRegionRepo, Samples }
@@ -37,8 +38,8 @@ object RegionResolverSpec extends ZIOSpecDefault:
         resolver <- ZIO.service[RegionResolver]
         cache    <- ZIO.service[GeoCache]
         repo     <- ZIO.service[InMemoryRegionRepo]
-        _        <- cache.put(GeoPoint(1, 2), "downtown", 1.hour)
-        region   <- resolver.resolve(GeoPoint(1, 2))
+        _        <- cache.put(GeoPoint(1.0, 2), "downtown", 1.hour)
+        region   <- resolver.resolve(GeoPoint(1.0, 2))
         lookups  <- repo.lookupCount
       yield assertTrue(region == "downtown", lookups == 0)
     },

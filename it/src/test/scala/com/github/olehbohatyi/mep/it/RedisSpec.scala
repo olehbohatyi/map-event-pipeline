@@ -4,6 +4,7 @@ import zio.*
 import zio.redis.Redis
 import zio.test.*
 
+import io.github.iltotore.iron.autoRefine
 import com.github.olehbohatyi.mep.caches.*
 import com.github.olehbohatyi.mep.config.RateLimitConfig
 import com.github.olehbohatyi.mep.domain.*

@@ -11,6 +11,7 @@ import zio.test.*
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
 import org.apache.kafka.clients.producer.ProducerRecord
 import scala.jdk.CollectionConverters.*
+import io.github.iltotore.iron.autoRefine
 import com.github.olehbohatyi.mep.broker.{ EventCodec, ProducerService, TopicBootstrap }
 import com.github.olehbohatyi.mep.caches.*
 import com.github.olehbohatyi.mep.config.*

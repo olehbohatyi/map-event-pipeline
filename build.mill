@@ -15,6 +15,7 @@ object V {
   val zioRedis   = "1.3.3"
   val zioJson    = "1.1.3"
   val zioSchema  = "1.9.2"
+  val iron       = "3.4.1"
   val zioOtel    = "3.2.0"
   val otel       = "1.69.1"
   val zioLogging = "2.5.5"
@@ -62,6 +63,9 @@ object core extends MepModule {
     mvn"dev.zio::zio-json:${V.zioJson}",
     mvn"dev.zio::zio-schema:${V.zioSchema}",
     mvn"dev.zio::zio-schema-derivation:${V.zioSchema}",
+    // Refined types: a value that breaks its constraint cannot be built or decoded
+    mvn"io.github.iltotore::iron:${V.iron}",
+    mvn"io.github.iltotore::iron-zio-json:${V.iron}",
     // SQL with type-checked parameters, rows read by derived codecs; magnumzio runs it on ZIO's blocking pool
     mvn"com.augustnagro::magnum:${V.magnum}",
     mvn"com.augustnagro::magnumzio:${V.magnum}",

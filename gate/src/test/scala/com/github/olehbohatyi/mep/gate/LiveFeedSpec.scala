@@ -4,6 +4,7 @@ import zio.*
 import zio.stream.ZStream
 import zio.test.*
 
+import io.github.iltotore.iron.autoRefine
 import com.github.olehbohatyi.mep.domain.{ GeoPoint, MapEvent }
 import com.github.olehbohatyi.mep.testkit.Samples
 
@@ -100,7 +101,7 @@ object LiveFeedSpec extends ZIOSpecDefault:
           box == Right(BoundingBox(30, 50, 31, 51)),
           box.exists(_.contains(kyiv)),
           box.exists(!_.contains(lviv)),
-          box.exists(_.contains(GeoPoint(51, 31))),
+          box.exists(_.contains(GeoPoint(51.0, 31))),
         )
       },
       test("rejects malformed and impossible boxes") {

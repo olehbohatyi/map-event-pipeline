@@ -13,8 +13,9 @@ import zio.telemetry.opentelemetry.tracing.propagation.TraceContextPropagator
 
 import io.opentelemetry.api.trace.{ SpanKind, StatusCode }
 import scala.collection.mutable
+import io.github.iltotore.iron.refineEither
 import com.github.olehbohatyi.mep.caches.RateLimiter
-import com.github.olehbohatyi.mep.domain.{ GeoPoint, MapEvent }
+import com.github.olehbohatyi.mep.domain.{ GeoPoint, Latitude, Longitude, MapEvent }
 
 object GateRoutes:
 
@@ -217,14 +218,15 @@ object GateRoutes:
     val r       = radius.getOrElse(5.0)
     val l       = limit.getOrElse(50)
     val invalid =
-      if lat < -90 || lat > 90 then Some("lat must be within [-90, 90]")
-      else if lon < -180 || lon > 180 then Some("lon must be within [-180, 180]")
-      else if !(r > 0 && r <= MaxRadiusKm) then Some(s"radius must be within (0, $MaxRadiusKm]")
+      if !(r > 0 && r <= MaxRadiusKm) then Some(s"radius must be within (0, $MaxRadiusKm]")
       else if l <= 0 || l > MaxLimit then Some(s"limit must be within [1, $MaxLimit]")
       else None
-    invalid match
-      case Some(msg) => ZIO.fail(ApiError.BadRequest(msg))
-      case None      => query.findNearby(GeoPoint(lat, lon), r, l).catchAll(internalFail("nearby query"))
+    for
+      latitude  <- ZIO.fromEither(lat.refineEither: Either[String, Latitude]).mapError(ApiError.BadRequest(_))
+      longitude <- ZIO.fromEither(lon.refineEither: Either[String, Longitude]).mapError(ApiError.BadRequest(_))
+      _         <- ZIO.foreachDiscard(invalid)(msg => ZIO.fail(ApiError.BadRequest(msg)))
+      found     <- query.findNearby(GeoPoint(latitude, longitude), r, l).catchAll(internalFail("nearby query"))
+    yield found
 
   private def getEvent(query: QueryService, id: java.util.UUID): IO[ApiError, MapEvent] =
     query
