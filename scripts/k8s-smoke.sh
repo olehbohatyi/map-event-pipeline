@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Smoke test for a Helm install: posts an event through the gate and waits until the pipe has stored it.
+# Smoke test for a Helm install: posts an event through the gate and waits until the pipe has stored it,
+# then runs demo.sh against it.
 #   MEP_API_KEY=<key> scripts/k8s-smoke.sh [release]      (needs kubectl pointed at the cluster; a key the chart's
 #   gate.auth.keys knows)
 set -euo pipefail
@@ -22,6 +23,10 @@ echo "posted $id"
 for _ in $(seq 1 60); do
   if body=$(curl -sf "localhost:$port/api/v1/events/$id"); then
     echo "stored: $body"
+    # The README's demo script must get its events accepted too
+    demo=$(GATE_URL="http://localhost:$port" "$(dirname "$0")/demo.sh" 2 0)
+    echo "$demo"
+    [[ $(grep -c ' 202 ' <<<"$demo") == 2 ]] || { echo "demo.sh: not every event was accepted" >&2; exit 1; }
     exit 0
   fi
   sleep 1
