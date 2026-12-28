@@ -33,10 +33,13 @@ object LifecycleService:
   // Events expired per type and query, so a backlog (a pipe that was off) is worked through in bounded steps
   val Batch = 500
 
-  // Events of a batch expired at once, at most
-  val Parallelism = 8
+  // Events of a batch expired at once, at most. Under a full stream 8 expired about 1100 a second and 4 about 590, but
+  // with 4 the stream stored 3-11 % more (docs/decisions.md): new events matter more than how fast old ones expire
+  val Parallelism = 4
 
-  // The sweep shares the Postgres pool with the stream: it leaves two connections for it, whatever max-pool is
+  // The sweep shares the Postgres pool with the stream, which may have more records in flight than the pool has
+  // connections (3 partitions of 4). Both hold one for a single statement at a time, so they take turns; the sweep
+  // never takes the last two of a small pool
   def parallelism(maxPool: Int): Int = (maxPool - 2).max(1).min(Parallelism)
 
   val live: URLayer[EventRepo & ProducerService & KafkaConfig & LifecycleConfig & PostgresConfig, LifecycleService] =

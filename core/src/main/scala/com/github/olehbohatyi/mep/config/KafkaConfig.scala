@@ -40,6 +40,9 @@ final case class TopicSettings(
   * Every publish here is awaited, so a lone record waits out the linger: with 0, one publish to an idle compose broker
   * took about 4 ms instead of 8–12. But under load every record became a request of its own, and in CI the stress
   * profile's POST p95 rose from 18–26 ms to 390 ms (ingest to stored from 35–117 ms to 1.5 s).
+  *
+  * `inFlightPerPartition` is how many records of one partition the pipe handles at once, never two with the same key.
+  * One by one, 3 partitions left 15 ms per event at 200 events/s, and a CI runner that needed 17 ms fell behind.
   */
 final case class KafkaConfig(
     bootstrapServers: String,
@@ -48,5 +51,6 @@ final case class KafkaConfig(
     topicSettings: TopicSettings,
     deliveryTimeout: zio.Duration = zio.Duration.fromSeconds(10),
     linger: zio.Duration = zio.Duration.fromMillis(5),
+    inFlightPerPartition: Int = 4,
   ):
   def servers: List[String] = bootstrapServers.split(',').map(_.trim).filter(_.nonEmpty).toList

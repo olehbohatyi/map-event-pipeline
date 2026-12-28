@@ -23,6 +23,7 @@ object AppConfigSpec extends ZIOSpecDefault:
         // A broker or Postgres that stops answering fails a call within these instead of hanging it
         cfg.kafka.deliveryTimeout == 10.seconds,
         cfg.kafka.linger == 5.millis,
+        cfg.kafka.inFlightPerPartition == 4,
         cfg.postgres.connectTimeout == 5.seconds,
         cfg.postgres.socketTimeout == 30.seconds,
         cfg.kafka.topics.status == "map.events.status",
