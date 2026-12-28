@@ -19,7 +19,19 @@ env:
 
 jobs:
   gatling:
+    name: "${{ matrix.modes }}${{ matrix.crash && ' crash' || '' }} #${{ matrix.runner }}"
     runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each job compares its modes on one runner; the first list runs on three
+        modes: ["p3k1 p12k1 p3k4"]
+        runner: [1, 2, 3]
+        crash: [""]
+        include:
+          - { modes: "p3k1 p3k8", runner: 4, crash: "" }
+          - { modes: "p3k4 p3k8", runner: 5, crash: "1" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -49,24 +61,37 @@ jobs:
           docker compose up -d
           for i in $(seq 1 90); do curl -sf localhost:8080/api/v1/health && break; sleep 2; done
           curl -sf localhost:8080/api/v1/health || { echo "gate never became healthy"; docker compose logs; exit 1; }
-      - name: Gatling
-        # The key behind .env's local GATE_API_KEYS entry
-        run: MEP_API_KEY=$(sed -n 's/^MEP_API_KEY=//p' .env) sbt -batch --server load/run
+      - name: Compare on this machine
+        run: lscpu | grep 'Model name'; nproc; scripts/compare-headroom.sh ${{ matrix.modes }}
         env:
           LOAD_PROFILE: ${{ inputs.profile }}
-      - name: Ingest to stored
-        # Open-source Gatling cannot check the probe group's duration; the pipe records every event's ingest-to-stored
-        # time, read here from Prometheus. Also after a Gatling failure, to see both results
-        if: ${{ !cancelled() }}
-        run: sbt -batch --server "load/runMain com.github.olehbohatyi.mep.load.StoredLatencyCheck"
-        env:
-          LOAD_PROFILE: ${{ inputs.profile }}
+          CRASH: ${{ matrix.crash }}
       - name: Keep the report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gatling-report
-          path: target/gatling
+          name: out-${{ matrix.runner }}
+          path: out
+      - name: Pipe log on failure
+        if: failure()
+        run: docker logs --tail 200 mep-pipe
       - name: Stop the stack
         if: always()
         run: docker compose down -v
+
+  # The integration specs with 4 records of a partition in flight (TestKafka on this branch), each on a runner of its own
+  it:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        spec: [PipelineSpec, OutageSpec]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 27
+      - uses: sbt/setup-sbt@9491e4c02f17d1c7117b88ca1d882a6eb61c1895 # v1.6.1
+      - run: scripts/retry.sh sbt -batch --server update
+      - run: sbt -batch --server "it/testOnly *${{ matrix.spec }}"

@@ -17,6 +17,10 @@ x-app-env: &app-env
   REDIS_HOST:              redis
   REDIS_PORT:              "6379"
   KAFKA_BOOTSTRAP_SERVERS: broker:9092
+  # Experiment (scripts/compare-headroom.sh)
+  KAFKA_TOPIC_RAW: ${KAFKA_TOPIC_RAW:-map.events.raw}
+  KAFKA_RAW_PARTITIONS: ${KAFKA_RAW_PARTITIONS:-3}
+  PIPE_IN_FLIGHT_PER_PARTITION: ${PIPE_IN_FLIGHT_PER_PARTITION:-1}
   # Traces, metrics and logs to the lgtm service (standard OpenTelemetry SDK variables)
   OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
   OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf

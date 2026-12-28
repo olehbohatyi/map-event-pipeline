@@ -9,4 +9,5 @@ object TestKafka:
     TopicSettings(partitions = 2, replicationFactor = 1, retentionHours = 1, dlqRetentionHours = 2)
 
   def config(servers: String = "unused:9092", group: String = "g"): KafkaConfig =
-    KafkaConfig(servers, group, topics, settings)
+    // Experiment: the integration specs run with records of one partition handled in parallel
+    KafkaConfig(servers, group, topics, settings, inFlightPerPartition = 4)

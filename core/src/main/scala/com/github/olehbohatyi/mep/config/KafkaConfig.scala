@@ -21,6 +21,7 @@ final case class TopicSettings(
     replicationFactor: Int,
     retentionHours: Int,
     dlqRetentionHours: Int,
+    rawPartitions: Option[Int] = None,
   ):
   // Values no broker can accept; reported at startup rather than after the retries run out
   def problems: List[String] =
@@ -48,5 +49,6 @@ final case class KafkaConfig(
     topicSettings: TopicSettings,
     deliveryTimeout: zio.Duration = zio.Duration.fromSeconds(10),
     linger: zio.Duration = zio.Duration.fromMillis(5),
+    inFlightPerPartition: Int = 1,
   ):
   def servers: List[String] = bootstrapServers.split(',').map(_.trim).filter(_.nonEmpty).toList

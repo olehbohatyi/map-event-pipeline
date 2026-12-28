@@ -37,7 +37,7 @@ object TopicBootstrap:
     def topic(name: String, retentionHours: Int) =
       NewTopic(
         name,
-        s.partitions,
+        if name == cfg.topics.raw then s.rawPartitions.getOrElse(s.partitions) else s.partitions,
         s.replicationFactor.toShort,
         Map("retention.ms" -> (retentionHours.toLong * 3600 * 1000).toString),
       )

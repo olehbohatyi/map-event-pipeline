@@ -31,15 +31,16 @@ object StreamProcessor:
     ) extends StreamProcessor:
 
     /** Reads new events and close requests (the status topic). Partitions are processed in parallel, each in order: an
-      * event's partition follows its id (the record key), so order only matters within one. Offsets are committed in
-      * batches (the latest per partition), and only for records the handler has finished with. Before this, one
-      * sequential stream over all partitions capped the pipe at about 24 events/s (load test baseline).
+      * event's partition follows its id (the record key), so order only matters within one. With `inFlightPerPartition`
+      * above 1, records with different keys run at once (KeyedParallel). Offsets are committed in batches (the latest
+      * per partition), and only for records the handler has finished with. Before this, one sequential stream over all
+      * partitions capped the pipe at about 24 events/s (load test baseline).
       */
     def run: Task[Unit] =
       consumer
         .partitionedStream(Subscription.topics(kafka.topics.raw, kafka.topics.status), Serde.string, Serde.string)
         .flatMapPar(Int.MaxValue) { (_, partition) =>
-          partition.mapZIO { record =>
+          KeyedParallel.mapInOrder(partition, kafka.inFlightPerPartition)(r => Option(r.key)) { record =>
             // The last value of each header wins, as Kafka's own lastHeader does
             val headers = record.record.headers.toArray.map(h => h.key -> String(h.value, UTF_8)).toMap
             val raw     =
