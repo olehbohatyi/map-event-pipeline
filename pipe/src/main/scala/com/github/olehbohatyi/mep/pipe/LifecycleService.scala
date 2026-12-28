@@ -48,7 +48,13 @@ object LifecycleService:
           lifecycle: LifecycleConfig,
           pg: PostgresConfig,
         ) =>
-        LifecycleServiceLive(repo, producer, kafka, lifecycle, sys.env.get("X_SWEEP_PARALLELISM").fold(parallelism(pg.maxPool))(_.toInt))
+        LifecycleServiceLive(
+          repo,
+          producer,
+          kafka,
+          lifecycle,
+          sys.env.get("X_SWEEP_PARALLELISM").fold(parallelism(pg.maxPool))(_.toInt),
+        )
     }
 
   final private class LifecycleServiceLive(
