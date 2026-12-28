@@ -96,6 +96,8 @@ docker compose up -d --build          # full stack (cp .env.example .env first)
   `io.gatling.javaapi.core` (its package also has an `exec`), and the forked JVM needs
   `--add-opens=java.base/java.lang=ALL-UNNAMED`. A probe must not add load that grows with latency (it polls the
   event by id). The pipe processes partitions in parallel, in order within each; keep it that way.
+  The stress profile sits at the pipe's limit (3 partitions, so 15 ms per event at 200/s) and a slower CI runner tips
+  over it: compare two versions in turn on one runner, never across runs.
 - Helm chart (`deploy/helm/map-event-pipeline`): Kafka's advertised listener must be its own Service name
   (`<release>-kafka:9092`); apps wait for Postgres/Kafka in init containers; images are loaded into kind
   (`pullPolicy: Never`). The `k8s` CI job installs it on kind and runs `scripts/k8s-smoke.sh`.
