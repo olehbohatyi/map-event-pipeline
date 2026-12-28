@@ -95,9 +95,12 @@ docker compose up -d --build          # full stack (cp .env.example .env first)
   (`PipeMetrics`). Gatling's Java DSL from Scala 3 — `then` needs backticks, import only `Simulation` from
   `io.gatling.javaapi.core` (its package also has an `exec`), and the forked JVM needs
   `--add-opens=java.base/java.lang=ALL-UNNAMED`. A probe must not add load that grows with latency (it polls the
-  event by id). The pipe processes partitions in parallel, in order within each; keep it that way.
-  The stress profile sits at the pipe's limit (3 partitions, so 15 ms per event at 200/s) and a slower CI runner tips
-  over it: compare two versions in turn on one runner, never across runs.
+  event by id). CI runners differ by a factor of two: compare two versions in turn
+  on one runner (off, on, on, off), never across runs.
+- The pipe processes partitions in parallel and, within one, up to `KafkaConfig.inFlightPerPartition` (4) records with
+  different keys (`KeyedParallel`). Keep both of its promises: records with one key run in the stream's order, and an
+  offset is emitted, so committed, only after every earlier record of its partition is done. One record at a time left
+  15 ms per event at the stress profile's 200/s, and slower runners fell behind.
 - Helm chart (`deploy/helm/map-event-pipeline`): Kafka's advertised listener must be its own Service name
   (`<release>-kafka:9092`); apps wait for Postgres/Kafka in init containers; images are loaded into kind
   (`pullPolicy: Never`). The `k8s` CI job installs it on kind and runs `scripts/k8s-smoke.sh`.
@@ -164,8 +167,9 @@ docker compose up -d --build          # full stack (cp .env.example .env first)
   which also runs the expiry sweep beside the stream (`PipeApp`, `<&`). Closing is the conditional SQL in
   `EventRepo.close`; expiry
   finds due events and closes each through it, so concurrent sweeps close an event once; it publishes an event before
-  closing it (closed first, a lost publish is never retried) and runs up to `LifecycleService.Parallelism` at once, two
-  fewer than the Postgres pool it shares with the stream (`parallelism(maxPool)`). Every closed event goes to
+  closing it (closed first, a lost publish is never retried) and runs up to `LifecycleService.Parallelism` (4) at once,
+  never the last two connections of the Postgres pool it shares with the stream (`parallelism(maxPool)`). 12 records in
+  flight on a pool of 10 is intended: a pool of 20 measured no faster. Every closed event goes to
   the closed topic, which `LiveFeed` tails with enriched. `/nearby` and `/recent` show open events only; the stat jobs
   count closed ones too (`EventAggregator.Counted`). Lifetimes count from `createdAt`, as the streaming job does.
 - Inside compose the apps reach Kafka as `broker:9092` (network alias of both broker profiles); from the host it is

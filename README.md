@@ -32,7 +32,7 @@ processor go to Grafana over OpenTelemetry; one trace follows an event from the 
 - **Scala 3 + ZIO 2 throughout**: services as layers, typed errors, `ZStream` processing, fiber-aware tracing,
   compiled with `-Werror -Wunused:all`.
 - **Kafka with explicit delivery semantics**: idempotent ingest, offsets committed after handling, a dead-letter
-  topic, partitions processed in parallel and in order ([delivery guarantees](#delivery-guarantees)).
+  topic, events processed in parallel but each event's records in order ([delivery guarantees](#delivery-guarantees)).
 - **Event lifecycle**: events are resolved by clients or expire per type; the change travels through Kafka like
   every other write, and closing is conditional, so replays and concurrent sweeps close an event once
   ([event lifecycle](#event-lifecycle)).
@@ -109,6 +109,10 @@ processor go to Grafana over OpenTelemetry; one trace follows an event from the 
   `mep_rate_limit_decisions` counts the outcomes.
 - **Pipe.** At-least-once. Offsets are committed only after an event is handled. Transient failures are retried
   with backoff; if they persist, the stream stops without committing, so the record is redelivered after a restart.
+  Partitions are processed in parallel, and within one up to 4 records at once (`PIPE_IN_FLIGHT_PER_PARTITION`), never
+  two with the same key: an event's records run in order, and an offset is committed only once every record before it in
+  the partition is done too. A crash therefore redelivers a few more records than one at a time would; they are handled
+  as duplicates.
   Every call is bounded, so a dependency that stops answering is a failure, not a hang: a pooled Postgres connection
   within 5 s and a statement within 30 s (`POSTGRES_CONNECT_TIMEOUT`, `POSTGRES_SOCKET_TIMEOUT`), a Redis command
   within 2 s, a publish within 10 s. `OutageSpec` freezes each one (`docker pause`, which hangs connections instead of
@@ -129,9 +133,9 @@ but keeps counting in the stats, and `GET /api/v1/events/{id}` still returns it 
   answers `202`; it never writes Postgres itself. The pipe reads that topic beside `map.events.raw`.
 - **Expire.** Every minute the pipe looks for open events received (`createdAt`, the gate's clock, not the client's
   `occurredAt`) more than their lifetime ago: hazards 6 hours, traffic 2 hours, signs 30 days (`EVENT_HAZARD_TTL`,
-  `EVENT_TRAFFIC_TTL`, `EVENT_SIGN_TTL`). A pipe that was off works through the backlog 500 at a time, up to 8 events in
-  flight and always two fewer than the Postgres pool it shares with the stream: 5000 overdue events took about 30 s in the local compose stack,
-  a quarter of the time one at a time took. Each event goes to the closed topic before it is closed, so a pipe stopped
+  `EVENT_TRAFFIC_TTL`, `EVENT_SIGN_TTL`). A pipe that was off works through the backlog 500 at a time, up to 4 events in
+  flight, and never takes the last two connections of the Postgres pool it shares with the stream (`POSTGRES_MAX_POOL`,
+  10): in CI it expired 530 to 640 events a second while the stream worked off a backlog of its own. Each event goes to the closed topic before it is closed, so a pipe stopped
   in between leaves it open for the next sweep. A failed sweep is logged and the next one tries again; the stream is
   not stopped for it.
 - **Once.** Closing is one conditional `UPDATE` (`… WHERE status IN ('Raw', 'Enriched')`), so the first close wins: a
@@ -381,6 +385,26 @@ With no linger every record became a request of its own, and the broker, sharing
 behind. The pipe now sends an event's two records (enriched and its type's topic) at once and waits for one
 acknowledgement, not two in a row; at these rates that is within the runs' noise. Compression (lz4) gained nothing on
 records of about 350 bytes.
+
+Pipe headroom (stress profile, in CI, 2026-12-28). One record at a time, 3 partitions leave 15 ms per event at 200
+events/s; a runner that needs 17 ms falls behind and its queue grows. The pipe now handles up to 4 records of a partition
+at once. Setups ran in turn on one runner, there and back; both runs are shown. Capacity is how fast the pipe works off
+15,000 waiting events with no other load:
+
+| Runner | | ingest → stored p95 | capacity, events/s |
+|---|---|---|---|
+| EPYC 7763 | one at a time | 28.2 / 9.4 s | 334 / 332 |
+| | 12 partitions, one at a time | 83 / 91 ms | 947 / 937 |
+| | **3 partitions, 4 in flight (kept)** | 143 / 84 ms | 906 / 944 |
+| EPYC 9V74 | one at a time | 9.9 / 27.8 s | 302 / 225 |
+| | 12 partitions, one at a time | 196 / 227 ms | 777 / 857 |
+| | **3 partitions, 4 in flight (kept)** | 162 / 208 ms | 441 / 780 |
+| EPYC 9V45 | one at a time | 76 / 255 ms | 370 / 399 |
+| | 12 partitions, one at a time | 25 / 27 ms | 1,198 / 1,141 |
+| | **3 partitions, 4 in flight (kept)** | 24 / 25 ms | 1,187 / 1,071 |
+
+The 441 is one low run without an explanation. Why not 12 partitions, and how the Postgres pool copes, is in
+[docs/decisions.md](docs/decisions.md).
 
 ### Hourly trends (Spark Structured Streaming)
 

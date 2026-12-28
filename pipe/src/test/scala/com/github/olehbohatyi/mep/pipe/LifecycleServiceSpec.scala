@@ -139,10 +139,10 @@ object LifecycleServiceSpec extends ZIOSpecDefault:
         expired <- expire.raceFirst(Live.live(ZIO.sleep(10.seconds)) *> ZIO.fail(RuntimeException("one at a time")))
       yield assertTrue(expired == LifecycleService.Parallelism)
     },
-    test("leaves two connections of the Postgres pool to the stream") {
+    test("never takes the last two connections of the Postgres pool from the stream") {
       assertTrue(
-        LifecycleService.parallelism(10) == 8,
         LifecycleService.parallelism(30) == LifecycleService.Parallelism,
+        LifecycleService.parallelism(10) == 4,
         LifecycleService.parallelism(4) == 2,
         LifecycleService.parallelism(2) == 1,
       )
