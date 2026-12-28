@@ -27,7 +27,18 @@ object Telemetry:
 
   // Console logging as before, plus ZIO logs to OTLP with the trace and span ids of the fiber that wrote them
   def bootstrap(serviceName: String): ZLayer[Any, Throwable, Env] =
-    AppLogging.live ++ ((sdk(serviceName) ++ OpenTelemetry.contextZIO) >+> OpenTelemetry.logging(ScopeName))
+    AppLogging.live ++ ((sdk(serviceName) ++ OpenTelemetry.contextZIO) >+> OpenTelemetry.logging(ScopeName)) ++
+      blockingPool
+
+  // Experiment (OLE-225): every ZIO.blocking call (Magnum's, zio-kafka's) on a virtual thread of its own
+  private val blockingPool: ZLayer[Any, Throwable, Unit] =
+    if java.lang.Boolean.getBoolean("mep.virtual-threads") then
+      Runtime.enableLoomBasedBlockingExecutor >>> ZLayer(
+        ZIO
+          .attemptBlocking(Thread.currentThread.isVirtual)
+          .flatMap(v => ZIO.logInfo(s"Blocking calls on virtual threads: $v"))
+      )
+    else ZLayer.unit
 
   val tracing: URLayer[Env, Tracing] = OpenTelemetry.tracing(ScopeName)
 

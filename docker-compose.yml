@@ -198,7 +198,7 @@ services:
       # No default key: without GATE_API_KEYS (see .env.example) the gate refuses to start
       GATE_API_KEYS: ${GATE_API_KEYS:-}
       GATE_AUTH_REQUIRED: ${GATE_AUTH_REQUIRED:-true}
-      JAVA_OPTS: -XX:MaxRAMPercentage=70
+      JAVA_OPTS: -XX:MaxRAMPercentage=70 -Dmep.virtual-threads=${VIRTUAL_THREADS:-false}
 
   pipe:
     build:
@@ -215,7 +215,7 @@ services:
         condition: service_healthy
     mem_limit: 512m
     environment:
-      JAVA_OPTS: -XX:MaxRAMPercentage=70
+      JAVA_OPTS: -XX:MaxRAMPercentage=70 -Dmep.virtual-threads=${VIRTUAL_THREADS:-false}
       <<: *app-env
 
   # Streaming job: keeps map_event_trends (hourly counts per region and type) up to date from map.events.enriched.
